@@ -40,8 +40,26 @@ class _LayarSpkKulakanState extends State<LayarSpkKulakan> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('SPK PRIORITAS KULAKAN (AHP + TOPSIS)',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'SARAN KULAKAN (AHP + TOPSIS)',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Diturunkan dari catatan — bukan bagian dari catatan.',
+                          style: TextStyle(color: Colors.white70, fontSize: 10),
+                        ),
+                      ],
+                    ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.restart_alt, color: Colors.white70),
                     tooltip: 'Kembalikan matriks perbandingan ke nilai bawaan',

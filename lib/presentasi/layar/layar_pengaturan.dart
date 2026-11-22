@@ -2,7 +2,6 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../../inti/basis_data/pengelola_basis_data.dart';
 import '../../inti/keamanan/layanan_cadangan_lokal.dart';
-import '../../inti/keamanan/pemeliharaan_log.dart';
 import '../../inti/keamanan/pengelola_kunci_audit.dart';
 import '../../inti/tema/tema_saksi_warung.dart';
 import '../pengendali/pengendali_audit.dart';
@@ -235,7 +234,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'BUKA JEJAK AUDIT & GRAFIK BUKU BESAR',
+                            'BUKA JEJAK & GRAFIK',
                             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                           ),
                           const SizedBox(height: 3),
@@ -299,7 +298,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             ),
             const Divider(height: 32),
             const Text(
-              'KUNCI LAYAR AUDIT (INTEGRITAS SHIFT)',
+              'KUNCI LAYAR AUDIT (INTEGRITAS PENJAGA)',
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
             ),
             const SizedBox(height: 6),
@@ -507,42 +506,12 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             ],
             const Divider(height: 32),
             const Text(
-              'PEMELIHARAAN LOG AUDIT',
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Log perubahan data induk dan aktivitas kunci yang lebih lama dari '
-              '${PemeliharaanLog.retensiBawaanHari} hari dibersihkan otomatis saat aplikasi dibuka. '
-              'Buku besar stok tidak pernah dipangkas.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.cleaning_services_outlined, size: 18),
-              label: const Text('BERSIHKAN LOG LAMA SEKARANG'),
-              onPressed: () async {
-                final jumlah = await PemeliharaanLog.bersihkanLogLama();
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      jumlah == 0
-                          ? 'Tidak ada log lama yang perlu dibersihkan.'
-                          : '$jumlah baris log lama dibersihkan.',
-                    ),
-                  ),
-                );
-              },
-            ),
-            const Divider(height: 32),
-            const Text(
               'TENTANG SAKSI WARUNG',
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
             ),
             const SizedBox(height: 6),
             const Text(
-              'Sistem pencatatan inventaris, makro transaksi, audit shift, dan pendukung keputusan (AHP + TOPSIS) berbasis buku besar kejadian (event-driven ledger) luring mandiri.',
+              'Buku catatan mutasi stok yang mengikat setiap kejadian pada penjaga dan dokumennya, lalu menjaga keutuhannya dengan rantai tanda tangan. Saran pengadaan dihitung terpisah dari catatan. Berjalan luring tanpa izin jaringan.',
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ],

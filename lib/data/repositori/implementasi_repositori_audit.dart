@@ -342,7 +342,7 @@ class ImplementasiRepositoriAudit implements KontrakRepositoriAudit {
             id: 'knc_${r['id']}',
             kategori: KategoriAudit.keamananKunci,
             kodeAktivitas: jenis,
-            judul: 'KEAMANAN SHIFT: $jenis',
+            judul: 'KEAMANAN PENJAGA: $jenis',
             subjudul: (r['keterangan'] as String?) ?? 'Aktivitas kunci layar audit',
             idOperator: idOp,
             namaOperator: petaOperator[idOp] ?? idOp,

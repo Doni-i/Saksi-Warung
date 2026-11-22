@@ -85,8 +85,8 @@ class _LayarJejakAuditState extends State<LayarJejakAudit> {
         foregroundColor: Colors.white,
         title: Text(
           widget.namaBarangFokus != null
-              ? 'JEJAK AUDIT: ${widget.namaBarangFokus!.toUpperCase()}'
-              : 'JEJAK AUDIT & INTEGRITAS BUKU BESAR',
+              ? 'JEJAK: ${widget.namaBarangFokus!.toUpperCase()}'
+              : 'JEJAK & INTEGRITAS',
           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
         ),
         actions: [
@@ -194,7 +194,7 @@ class _LayarJejakAuditState extends State<LayarJejakAudit> {
                       children: [
                         const Expanded(
                           child: Text(
-                            'INTEGRITAS BUKU BESAR',
+                            'INTEGRITAS CATATAN',
                             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
                           ),
                         ),

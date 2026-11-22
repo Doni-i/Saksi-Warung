@@ -127,7 +127,7 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                     children: [
                       const Expanded(
                         child: Text(
-                          'ARUS PERSEDIAAN',
+                          'KELUAR-MASUK',
                           style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
                         ),
                       ),
@@ -759,7 +759,7 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'BUKU BESAR INVENTARIS & OPNAME',
+                    'CATATAN STOK & OPNAME',
                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13),
                   ),
                   ElevatedButton(
@@ -791,7 +791,7 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
               child: Row(
                 children: [
                   FilterChip(
-                    label: const Text('Perlu cek stok', style: TextStyle(fontSize: 11)),
+                    label: const Text('Stok minus / menipis', style: TextStyle(fontSize: 11)),
                     selected: _hanyaPerluCek,
                     onSelected: (v) => setState(() => _hanyaPerluCek = v),
                   ),
@@ -824,7 +824,7 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.timeline, size: 16),
-                      label: const Text('ARUS PERSEDIAAN', style: TextStyle(fontSize: 11)),
+                      label: const Text('KELUAR-MASUK', style: TextStyle(fontSize: 11)),
                       onPressed: _bukaArusPersediaan,
                     ),
                   ),

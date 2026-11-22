@@ -15,7 +15,6 @@ import 'domain/kasus_penggunaan/rekonsiliasi_stok_opname.dart';
 import 'domain/spk/kalkulator_bobot_ahp.dart';
 import 'domain/spk/mesin_peringkat_topsis.dart';
 import 'inti/basis_data/pengelola_basis_data.dart';
-import 'inti/keamanan/pemeliharaan_log.dart';
 import 'inti/keamanan/pengelola_kunci_audit.dart';
 import 'inti/kejadian/bus_kejadian_domain.dart';
 import 'inti/tema/tema_saksi_warung.dart';
@@ -33,7 +32,6 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final pengelolaDb = PengelolaBasisData.instansi;
   await pengelolaDb.inisialisasi();
-  await PemeliharaanLog.bersihkanLogLama();
 
   final repoInventaris = ImplementasiRepositoriInventaris(pengelolaDb);
   final repoTransaksi = ImplementasiRepositoriTransaksi(pengelolaDb);
@@ -247,8 +245,8 @@ class _SaksiWarungAppState extends State<SaksiWarungApp> with WidgetsBindingObse
                     onTap: (i) => setState(() => _indeksTab = i),
                     items: const [
                       BottomNavigationBarItem(icon: Icon(Icons.storefront), label: 'Laci Lapak'),
-                      BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Inventaris'),
-                      BottomNavigationBarItem(icon: Icon(Icons.analytics), label: 'SPK Kulakan'),
+                      BottomNavigationBarItem(icon: Icon(Icons.menu_book), label: 'Catatan'),
+                      BottomNavigationBarItem(icon: Icon(Icons.analytics), label: 'Saran Kulakan'),
                       BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Pengaturan'),
                     ],
                   ),

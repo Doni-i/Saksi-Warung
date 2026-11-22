@@ -5,7 +5,6 @@ import 'package:saksi_warung/data/repositori/implementasi_repositori_transaksi.d
 import 'package:saksi_warung/domain/kasus_penggunaan/catat_stok_masuk.dart';
 import 'package:saksi_warung/domain/kasus_penggunaan/eksekusi_transaksi_makro.dart';
 import 'package:saksi_warung/inti/basis_data/pengelola_basis_data.dart';
-import 'package:saksi_warung/inti/keamanan/pemeliharaan_log.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fixture_uji.dart';
@@ -213,45 +212,6 @@ void main() {
         filterTanggalIso: '2026-03-03',
       );
       expect(hariKosong, isEmpty);
-    });
-  });
-
-  group('pemeliharaan log', () {
-    setUp(siapkanSkemaBaru);
-
-    test('hanya log pendukung yang dipangkas, buku besar utuh', () async {
-      await catatKulakan();
-
-      await db.insert('log_perubahan_master', {
-        'id': 'lama',
-        'entitas': 'BARANG',
-        'id_entitas': idBarangUji,
-        'nama_entitas_saat_itu': 'Kopi',
-        'jenis_aksi': 'UBAH',
-        'id_operator': 'op_pemilik',
-        'nama_operator_saat_itu': 'PEMILIK',
-        'ringkasan_perubahan': 'contoh',
-        'nilai_lama_json': null,
-        'nilai_baru_json': null,
-        'waktu_kejadian': '2024-01-01T00:00:00.000',
-      });
-      await db.insert('log_audit_kunci', {
-        'id': 'kunci_lama',
-        'id_operator': 'op_pemilik',
-        'jenis_aktivitas': 'DIKUNCI_MANUAL',
-        'keterangan': 'contoh',
-        'waktu_kejadian': '2024-01-01T00:00:00.000',
-      });
-
-      final terhapus = await PemeliharaanLog.bersihkanLogLama(
-        hariOverride: 365,
-        basisData: db,
-      );
-      expect(terhapus, 2);
-
-      expect(await db.query('log_perubahan_master'), isEmpty);
-      expect(await db.query('log_audit_kunci'), isEmpty);
-      expect(await db.query('buku_besar_stok'), isNotEmpty);
     });
   });
 

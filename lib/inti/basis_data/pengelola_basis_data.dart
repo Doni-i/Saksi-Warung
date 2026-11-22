@@ -714,7 +714,6 @@ class PengelolaBasisData {
     await db.insert('pengaturan_sistem', {'kunci': 'bahasa', 'nilai': 'BAHASA INDONESIA'});
     // Mitra tidak memakai kasbon, jadi modul itu dimatikan secara bawaan.
     await db.insert('pengaturan_sistem', {'kunci': 'fitur_kasbon_aktif', 'nilai': 'false'});
-    await db.insert('pengaturan_sistem', {'kunci': 'retensi_log_hari', 'nilai': '365'});
     await db.insert('pengaturan_sistem', {'kunci': 'kunci_audit_aktif', 'nilai': 'false'});
     await db.insert('pengaturan_sistem', {'kunci': 'kunci_otomatis_latar', 'nilai': 'true'});
     await db.insert('pengaturan_sistem', {'kunci': 'timeout_kunci_menit', 'nilai': '3'});

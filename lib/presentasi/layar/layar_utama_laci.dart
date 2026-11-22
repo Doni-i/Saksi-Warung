@@ -102,7 +102,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
       builder: (ctx) => AlertDialog(
         backgroundColor: widget.modeGelap ? TemaSaksiWarung.kartuGelap : TemaSaksiWarung.kanvasBersih,
         title: const Text(
-          'PILIH PENJAGA WARUNG AKTIF',
+          'PILIH PENJAGA AKTIF',
           style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
         ),
         content: Column(
@@ -201,7 +201,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'CATAT ARUS KELUAR BARANG & KASBON',
+                    'CATAT BARANG KELUAR',
                     style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
                   ),
                   const SizedBox(height: 12),
@@ -216,7 +216,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     initialValue: barangDipilih.id,
-                    decoration: const InputDecoration(labelText: 'Pilih Barang dari Inventaris'),
+                    decoration: const InputDecoration(labelText: 'Pilih Barang dari Catatan'),
                     items: () {
                       final kueri = kueriBarang.trim().toLowerCase();
                       final cocok = pt.daftarBarang.where((b) {
@@ -344,7 +344,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                   ],
                   const SizedBox(height: 16),
                   Text(
-                    'NILAI LACI: Rp ${total.toStringAsFixed(0)}',
+                    'NILAI TERCATAT: Rp ${total.toStringAsFixed(0)}',
                     style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
                   ),
                   const SizedBox(height: 12),
@@ -374,7 +374,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                       _tampilkanHasilPenjualan(hasil);
                     },
                     child: const Text(
-                      'REKAM KE BUKU BESAR',
+                      'REKAM KE CATATAN',
                       style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
                     ),
                   ),
@@ -476,13 +476,13 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    'STATUS PERSEDIAAN',
+                    'RINGKASAN CATATAN',
                     style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold),
                   ),
                   Text(
                     jumlahAnomaliBarang > 0
-                        ? '$jumlahAnomaliBarang barang perlu dicek'
-                        : 'Stok terkendali',
+                        ? '$jumlahAnomaliBarang kejadian bertanda'
+                        : 'Belum ada kejadian bertanda',
                     style: TextStyle(
                       color: jumlahAnomaliBarang > 0
                           ? TemaSaksiWarung.aksenOranye
@@ -643,7 +643,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                 color: TemaSaksiWarung.aksenOranye,
                 alignment: Alignment.center,
                 child: const Text(
-                  'CATAT KELUAR BARANG / KASBON',
+                  'CATAT BARANG KELUAR',
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w900,
@@ -851,7 +851,7 @@ class _SheetKelolaPintasanState extends State<SheetKelolaPintasan> {
                       DropdownButtonFormField<String>(
                         key: ValueKey('brg_$_idBarangDipilih'),
                         initialValue: barangAktif.id,
-                        decoration: const InputDecoration(labelText: 'Barang Inventaris'),
+                        decoration: const InputDecoration(labelText: 'Barang dari Catatan'),
                         items: pt.daftarBarang
                             .map(
                               (b) => DropdownMenuItem(

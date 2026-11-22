@@ -169,7 +169,7 @@ class _LayarKunciAuditState extends State<LayarKunciAudit> {
                             .map(
                               (op) => DropdownMenuItem(
                             value: op.id,
-                            child: Text('BUKA SHIFT SEBAGAI: ${op.namaPanggilan}'),
+                            child: Text('BUKA CATATAN SEBAGAI: ${op.namaPanggilan}'),
                           ),
                         )
                             .toList(),

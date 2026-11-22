@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../../domain/entitas/entri_audit.dart';
+import '../../domain/entitas/integritas_buku_besar.dart';
 import '../../domain/repositori/kontrak_repositori_audit.dart';
 
 class PengendaliAudit extends ChangeNotifier {
@@ -16,6 +17,10 @@ class PengendaliAudit extends ChangeNotifier {
   String? filterTanggalIso; // YYYY-MM-DD when user taps a bar on the chart
   String? filterIdOperator;
   String? filterIdBarang;
+
+  HasilVerifikasiRantai? hasilIntegritas;
+  List<SelisihStokTercatat> selisihStok = const [];
+  bool sedangMemeriksaIntegritas = false;
 
   bool sedangMemuat = false;
   bool sedangMemuatHalamanBerikut = false;
@@ -37,11 +42,23 @@ class PengendaliAudit extends ChangeNotifier {
       filterTanggalIso: filterTanggalIso,
       filterIdOperator: filterIdOperator,
       filterIdBarang: filterIdBarang,
-      batas: 50,
     );
     masihAdaDataBerikut = timelineAudit.length >= 50;
 
     sedangMemuat = false;
+    notifyListeners();
+  }
+
+  /// Memeriksa rantai tanda tangan dan membandingkan saldo tersimpan
+  /// dengan jumlah mutasi buku besar.
+  Future<void> periksaIntegritas() async {
+    sedangMemeriksaIntegritas = true;
+    notifyListeners();
+
+    hasilIntegritas = await _repoAudit.verifikasiRantaiBukuBesar();
+    selisihStok = await _repoAudit.periksaKonsistensiStok();
+
+    sedangMemeriksaIntegritas = false;
     notifyListeners();
   }
 
@@ -86,7 +103,6 @@ class PengendaliAudit extends ChangeNotifier {
       filterTanggalIso: filterTanggalIso,
       filterIdOperator: filterIdOperator,
       filterIdBarang: filterIdBarang,
-      batas: 50,
     );
     masihAdaDataBerikut = timelineAudit.length >= 50;
 
@@ -109,7 +125,6 @@ class PengendaliAudit extends ChangeNotifier {
       filterIdOperator: filterIdOperator,
       filterIdBarang: filterIdBarang,
       sebelumWaktu: kursorWaktu,
-      batas: 50,
     );
 
     timelineAudit.addAll(tambahan);

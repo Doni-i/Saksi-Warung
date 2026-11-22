@@ -59,13 +59,13 @@ class _LayarKunciAuditState extends State<LayarKunciAudit> {
 
     setState(() => _sedangMemverifikasi = true);
     final idOp = _idOperatorDipilih ?? widget.operatorAktif?.id ?? 'op_pemilik';
-    final lolos = await widget.pengelolaKunci.verifikasiDanBuka(
+    final hasil = await widget.pengelolaKunci.verifikasiDanBuka(
       pinInput: _pinTerinput,
       idOperatorPembuka: idOp,
     );
 
     if (!mounted) return;
-    if (lolos) {
+    if (hasil.berhasil) {
       await widget.onGantiOperator(idOp);
       if (!mounted) return;
       setState(() {
@@ -76,7 +76,7 @@ class _LayarKunciAuditState extends State<LayarKunciAudit> {
     } else {
       setState(() {
         _pinTerinput = '';
-        _pesanGalat = 'PIN Audit salah — percobaan dicatat ke log audit.';
+        _pesanGalat = hasil.pesan;
         _sedangMemverifikasi = false;
       });
     }
@@ -85,8 +85,11 @@ class _LayarKunciAuditState extends State<LayarKunciAudit> {
   @override
   Widget build(BuildContext context) {
     final pk = widget.pengelolaKunci;
-    final pilihanOperator = widget.daftarOperator.isNotEmpty
-        ? widget.daftarOperator
+    final operatorBerPin = widget.daftarOperator
+        .where((op) => widget.pengelolaKunci.pinSudahDiaturUntuk(op.id))
+        .toList();
+    final pilihanOperator = operatorBerPin.isNotEmpty
+        ? operatorBerPin
         : const [
       OperatorWarung(
         id: 'op_pemilik',
@@ -249,7 +252,6 @@ class _LayarKunciAuditState extends State<LayarKunciAudit> {
                             padding: const EdgeInsets.symmetric(horizontal: 5),
                             child: _tombolKeypad(
                               label: 'HAPUS',
-                              warnaLatar: TemaSaksiWarung.kartuGelap,
                               ukuranFont: 12,
                               onTap: _hapusDigit,
                             ),
@@ -299,7 +301,7 @@ class _LayarKunciAuditState extends State<LayarKunciAudit> {
         style: ElevatedButton.styleFrom(
           backgroundColor: warnaLatar,
           foregroundColor: Colors.white,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          shape: const RoundedRectangleBorder(),
           side: const BorderSide(color: Colors.white12),
         ),
         onPressed: onTap,

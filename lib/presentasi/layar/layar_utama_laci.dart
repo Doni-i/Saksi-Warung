@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../domain/entitas/barang.dart';
 import '../../domain/entitas/makro_transaksi.dart';
+import '../../domain/kasus_penggunaan/eksekusi_transaksi_makro.dart';
 import '../../inti/tema/tema_saksi_warung.dart';
 import '../pengendali/pengendali_inventaris.dart';
 import '../pengendali/pengendali_transaksi.dart';
@@ -49,6 +50,35 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
     );
   }
 
+  Future<void> _batalkanPenjualan(String idNota) async {
+    final hasil = await widget.pengendaliTransaksi.koreksiPenjualan(idNota);
+    await widget.pengendaliInventaris.muatUlangInventaris();
+    _tampilkanAlertPeringatan(hasil.pesan, isWarning: !hasil.berhasil);
+  }
+
+  /// Buku besar tidak ditimpa: pembatalan menulis dokumen koreksi baru.
+  void _tampilkanHasilPenjualan(HasilEksekusiTransaksi hasil) {
+    if (!mounted) return;
+    final aman = hasil.berhasil && !hasil.memicuAnomaliStokMinus;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: aman ? TemaSaksiWarung.hijauAman : TemaSaksiWarung.merahPeringatan,
+        duration: const Duration(seconds: 6),
+        content: Text(
+          hasil.pesan,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        action: hasil.berhasil && hasil.idNota != null
+            ? SnackBarAction(
+                label: 'BATALKAN',
+                textColor: Colors.white,
+                onPressed: () => _batalkanPenjualan(hasil.idNota!),
+              )
+            : null,
+      ),
+    );
+  }
+
   Future<void> _eksekusiPintasanCepat(MakroTransaksi makro, Barang? barangTerkait) async {
     final namaItem = barangTerkait?.namaBarang ?? makro.labelTombol;
     final hasil = await widget.pengendaliTransaksi.catatPenjualan(
@@ -60,10 +90,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
       catatan: 'Pintasan Laci: $namaItem (${_formatAngka(makro.kuantitasBawaan)} ${makro.namaSatuan})',
     );
     await widget.pengendaliInventaris.muatUlangInventaris();
-    _tampilkanAlertPeringatan(
-      hasil.pesan,
-      isWarning: !hasil.berhasil || hasil.memicuAnomaliStokMinus,
-    );
+    _tampilkanHasilPenjualan(hasil);
   }
 
   void _bukaDialogGantiOperator() {
@@ -137,13 +164,15 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
       return;
     }
 
+    String kueriBarang = '';
     Barang barangDipilih = pt.daftarBarang.first;
     String satuanDipilih = barangDipilih.daftarSatuan.isNotEmpty
         ? barangDipilih.daftarSatuan.first.namaSatuan
         : barangDipilih.satuanDasar;
     final ctrlQty = TextEditingController(text: '1');
     final ctrlHarga = TextEditingController(
-      text: barangDipilih.cariSatuan(satuanDipilih).hargaJual.toStringAsFixed(0),
+      text: (barangDipilih.cariSatuanOpsional(satuanDipilih)?.hargaJual ?? 0.0)
+          .toStringAsFixed(0),
     );
     String metodeBayar = 'TUNAI';
     String? idPelangganDipilih =
@@ -176,19 +205,40 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                     style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
                   ),
                   const SizedBox(height: 12),
+                  TextField(
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      prefixIcon: Icon(Icons.search, size: 18),
+                      labelText: 'Cari barang atau SKU',
+                    ),
+                    onChanged: (v) => setModalState(() => kueriBarang = v),
+                  ),
+                  const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     initialValue: barangDipilih.id,
                     decoration: const InputDecoration(labelText: 'Pilih Barang dari Inventaris'),
-                    items: pt.daftarBarang
-                        .map(
-                          (b) => DropdownMenuItem(
-                        value: b.id,
-                        child: Text(
-                          '${b.namaBarang} (Stok: ${_formatAngka(b.stokTercatatDasar)} ${b.satuanDasar})',
+                    items: () {
+                      final kueri = kueriBarang.trim().toLowerCase();
+                      final cocok = pt.daftarBarang.where((b) {
+                        if (kueri.isEmpty) return true;
+                        return b.namaBarang.toLowerCase().contains(kueri) ||
+                            (b.kodeSku ?? '').toLowerCase().contains(kueri);
+                      }).toList();
+                      // Barang terpilih harus selalu ada agar dropdown sah.
+                      final daftar = cocok.any((b) => b.id == barangDipilih.id)
+                          ? cocok
+                          : <Barang>[barangDipilih, ...cocok];
+                      return daftar
+                          .map(
+                            (b) => DropdownMenuItem(
+                          value: b.id,
+                          child: Text(
+                            '${b.namaBarang} (Stok: ${_formatAngka(b.stokTercatatDasar)} ${b.satuanDasar})',
+                          ),
                         ),
-                      ),
-                    )
-                        .toList(),
+                      )
+                          .toList();
+                    }(),
                     onChanged: (val) {
                       if (val == null) return;
                       setModalState(() {
@@ -196,8 +246,11 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                         satuanDipilih = barangDipilih.daftarSatuan.isNotEmpty
                             ? barangDipilih.daftarSatuan.first.namaSatuan
                             : barangDipilih.satuanDasar;
-                        ctrlHarga.text =
-                            barangDipilih.cariSatuan(satuanDipilih).hargaJual.toStringAsFixed(0);
+                        ctrlHarga.text = (barangDipilih
+                                .cariSatuanOpsional(satuanDipilih)
+                                ?.hargaJual ??
+                            0.0)
+                            .toStringAsFixed(0);
                       });
                     },
                   ),
@@ -227,8 +280,11 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                             if (val == null) return;
                             setModalState(() {
                               satuanDipilih = val;
-                              ctrlHarga.text =
-                                  barangDipilih.cariSatuan(val).hargaJual.toStringAsFixed(0);
+                              ctrlHarga.text = (barangDipilih
+                                      .cariSatuanOpsional(val)
+                                      ?.hargaJual ??
+                                  0.0)
+                                  .toStringAsFixed(0);
                             });
                           },
                         ),
@@ -298,6 +354,13 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                       minimumSize: const Size.fromHeight(50),
                     ),
                     onPressed: () async {
+                      if (!barangDipilih.punyaSatuan) {
+                        _tampilkanAlertPeringatan(
+                          'Barang "${barangDipilih.namaBarang}" belum memiliki satuan. Lengkapi data induk lebih dulu.',
+                          isWarning: true,
+                        );
+                        return;
+                      }
                       final hasil = await pt.catatPenjualan(
                         idBarang: barangDipilih.id,
                         namaSatuan: satuanDipilih,
@@ -308,10 +371,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                       );
                       await widget.pengendaliInventaris.muatUlangInventaris();
                       if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                      _tampilkanAlertPeringatan(
-                        hasil.pesan,
-                        isWarning: !hasil.berhasil || hasil.memicuAnomaliStokMinus,
-                      );
+                      _tampilkanHasilPenjualan(hasil);
                     },
                     child: const Text(
                       'REKAM KE BUKU BESAR',
@@ -416,14 +476,18 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    'ARUS LACI HARI INI',
+                    'STATUS PERSEDIAAN',
                     style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold),
                   ),
                   Text(
-                    'Rp ${pt.omzetHariIni.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 28,
+                    jumlahAnomaliBarang > 0
+                        ? '$jumlahAnomaliBarang barang perlu dicek'
+                        : 'Stok terkendali',
+                    style: TextStyle(
+                      color: jumlahAnomaliBarang > 0
+                          ? TemaSaksiWarung.aksenOranye
+                          : TemaSaksiWarung.hijauAman,
+                      fontSize: 24,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -436,16 +500,8 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                       ),
                       const Text('  •  ', style: TextStyle(color: Colors.grey)),
                       Text(
-                        jumlahAnomaliBarang > 0
-                            ? '$jumlahAnomaliBarang Perlu Cek Stok'
-                            : 'Stok Terkendali',
-                        style: TextStyle(
-                          color: jumlahAnomaliBarang > 0
-                              ? TemaSaksiWarung.aksenOranye
-                              : TemaSaksiWarung.hijauAman,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        '${pt.daftarBarang.fold<int>(0, (a, b) => a + b.jumlahAnomaliTercatat)} kejadian anomali',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11),
                       ),
                     ],
                   ),
@@ -498,7 +554,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                           color: TemaSaksiWarung.aksenOranye.withValues(alpha: 0.7),
                           width: 1.5,
                         ),
-                        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                        shape: const RoundedRectangleBorder(),
                       ),
                       onPressed: () => _bukaPengelolaPintasan(),
                       child: const Column(
@@ -538,7 +594,7 @@ class _LayarUtamaLaciState extends State<LayarUtamaLaci> {
                             : (widget.modeGelap ? Colors.white24 : TemaSaksiWarung.latarObsidian),
                         width: 1.5,
                       ),
-                      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                      shape: const RoundedRectangleBorder(),
                     ),
                     onPressed: () => _eksekusiPintasanCepat(m, barangTerkait),
                     onLongPress: () => _bukaPengelolaPintasan(makroUntukEdit: m),
@@ -641,7 +697,8 @@ class _SheetKelolaPintasanState extends State<SheetKelolaPintasan> {
           ? barang.daftarSatuan.first.namaSatuan
           : barang.satuanDasar;
       _ctrlHargaSatuan.text =
-          barang.cariSatuan(_satuanDipilih).hargaJual.toStringAsFixed(0);
+          (barang.cariSatuanOpsional(_satuanDipilih)?.hargaJual ?? 0.0)
+              .toStringAsFixed(0);
       _segarkanLabelOtomatis();
     } else {
       _idBarangDipilih = '';
@@ -684,7 +741,8 @@ class _SheetKelolaPintasanState extends State<SheetKelolaPintasan> {
           : barang.satuanDasar;
       _ctrlTakaran.text = '1';
       _ctrlHargaSatuan.text =
-          barang.cariSatuan(_satuanDipilih).hargaJual.toStringAsFixed(0);
+          (barang.cariSatuanOpsional(_satuanDipilih)?.hargaJual ?? 0.0)
+              .toStringAsFixed(0);
       _labelDieditManual = false;
       _segarkanLabelOtomatis();
     });
@@ -812,7 +870,8 @@ class _SheetKelolaPintasanState extends State<SheetKelolaPintasan> {
                             _idBarangDipilih = bBaru.id;
                             _satuanDipilih = satBaru;
                             _ctrlHargaSatuan.text =
-                                bBaru.cariSatuan(satBaru).hargaJual.toStringAsFixed(0);
+                                (bBaru.cariSatuanOpsional(satBaru)?.hargaJual ?? 0.0)
+                                    .toStringAsFixed(0);
                             _segarkanLabelOtomatis();
                           });
                         },
@@ -841,9 +900,10 @@ class _SheetKelolaPintasanState extends State<SheetKelolaPintasan> {
                                 if (val == null) return;
                                 setState(() {
                                   _satuanDipilih = val;
-                                  _ctrlHargaSatuan.text = barangAktif
-                                      .cariSatuan(val)
-                                      .hargaJual
+                                  _ctrlHargaSatuan.text = (barangAktif
+                                          .cariSatuanOpsional(val)
+                                          ?.hargaJual ??
+                                      0.0)
                                       .toStringAsFixed(0);
                                   _segarkanLabelOtomatis();
                                 });
@@ -896,6 +956,16 @@ class _SheetKelolaPintasanState extends State<SheetKelolaPintasan> {
                           backgroundColor: TemaSaksiWarung.aksenOranye,
                         ),
                         onPressed: () async {
+                          if (!barangAktif.punyaSatuan) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Barang ini belum memiliki satuan sehingga pintasan tidak dapat dibuat.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
                           final takaranValid = double.tryParse(_ctrlTakaran.text) ?? 0.0;
                           final hargaValid = double.tryParse(_ctrlHargaSatuan.text) ?? 0.0;
                           if (takaranValid <= 0) return;

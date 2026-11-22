@@ -5,6 +5,7 @@ import '../../domain/entitas/akun_kasbon.dart';
 import '../../domain/entitas/barang.dart';
 import '../../domain/entitas/makro_transaksi.dart';
 import '../../domain/kasus_penggunaan/eksekusi_transaksi_makro.dart';
+import '../../domain/kasus_penggunaan/koreksi_penjualan.dart';
 import '../../domain/repositori/kontrak_repositori_inventaris.dart';
 import '../../domain/repositori/kontrak_repositori_transaksi.dart';
 import '../../inti/basis_data/pengelola_basis_data.dart';
@@ -13,12 +14,14 @@ class PengendaliTransaksi extends ChangeNotifier {
   final KontrakRepositoriInventaris _repoInventaris;
   final KontrakRepositoriTransaksi _repoTransaksi;
   final EksekusiTransaksiMakro _eksekusiTransaksi;
+  final KoreksiPenjualan _koreksiPenjualan;
   static const _uuid = Uuid();
 
   PengendaliTransaksi(
       this._repoInventaris,
       this._repoTransaksi,
       this._eksekusiTransaksi,
+      this._koreksiPenjualan,
       );
 
   List<MakroTransaksi> daftarMakro = [];
@@ -94,6 +97,12 @@ class PengendaliTransaksi extends ChangeNotifier {
     if (hasil.berhasil) {
       await muatUlangData();
     }
+    return hasil;
+  }
+
+  Future<HasilKoreksi> koreksiPenjualan(String idNota) async {
+    final hasil = await _koreksiPenjualan.jalankan(idNotaAsal: idNota);
+    if (hasil.berhasil) await muatUlangData();
     return hasil;
   }
 

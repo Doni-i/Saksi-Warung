@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
+import '../../domain/csv/parsing_barang_csv.dart';
+import '../../domain/entitas/arus_persediaan.dart';
 import '../../domain/entitas/barang.dart';
 import '../../domain/entitas/kejadian_stok.dart';
 import '../../domain/entitas/satuan_barang.dart';
+import '../../domain/kasus_penggunaan/catat_retur_barang.dart';
 import '../../domain/kasus_penggunaan/catat_stok_masuk.dart';
 import '../../domain/kasus_penggunaan/rekonsiliasi_stok_opname.dart';
 import '../../domain/repositori/kontrak_repositori_inventaris.dart';
@@ -11,16 +14,20 @@ class PengendaliInventaris extends ChangeNotifier {
   final KontrakRepositoriInventaris _repoInventaris;
   final CatatStokMasuk _catatStokMasuk;
   final RekonsiliasiStokOpname _rekonsiliasiOpname;
+  final CatatReturBarang _catatRetur;
   static const _uuid = Uuid();
 
   PengendaliInventaris(
       this._repoInventaris,
       this._catatStokMasuk,
       this._rekonsiliasiOpname,
+      this._catatRetur,
       );
 
   List<Barang> daftarBarang = [];
   List<KejadianStok> daftarAnomali = [];
+  List<ArusPersediaanBarang> arusPersediaan = [];
+  int rentangArusHari = 7;
   bool sedangMemuat = true;
 
   Future<void> muatUlangInventaris() async {
@@ -73,7 +80,8 @@ class PengendaliInventaris extends ChangeNotifier {
     return daftarSatuan;
   }
 
-  Future<void> tambahBarangMaster({
+  Future<({bool berhasil, String pesan})> tambahBarangMaster({
+    String? kodeSku,
     required String namaBarang,
     required String kategori,
     required String jenisBarang,
@@ -85,6 +93,9 @@ class PengendaliInventaris extends ChangeNotifier {
     double? rasioSatuanGrosir,
     double? hargaJualGrosir,
   }) async {
+    final galat = _validasiBatasMinimum(jenisBarang, batasStokMinimum);
+    if (galat != null) return (berhasil: false, pesan: galat);
+
     final idBarang = _uuid.v4();
     final daftarSatuan = _susunDaftarSatuan(
       idBarang: idBarang,
@@ -98,6 +109,7 @@ class PengendaliInventaris extends ChangeNotifier {
     final Barang entitas = jenisBarang == 'CURAH'
         ? BarangCurah(
       id: idBarang,
+      kodeSku: kodeSku,
       namaBarang: namaBarang.trim(),
       kategori: kategori.trim().isEmpty ? 'Umum' : kategori.trim(),
       satuanDasar: satuanDasar,
@@ -107,6 +119,7 @@ class PengendaliInventaris extends ChangeNotifier {
     )
         : BarangKemasan(
       id: idBarang,
+      kodeSku: kodeSku,
       namaBarang: namaBarang.trim(),
       kategori: kategori.trim().isEmpty ? 'Umum' : kategori.trim(),
       satuanDasar: satuanDasar,
@@ -117,10 +130,12 @@ class PengendaliInventaris extends ChangeNotifier {
 
     await _repoInventaris.simpanBarangBaru(entitas, daftarSatuan);
     await muatUlangInventaris();
+    return (berhasil: true, pesan: 'Master barang ${namaBarang.trim()} ditambahkan.');
   }
 
-  Future<void> perbaruiBarangMaster({
+  Future<({bool berhasil, String pesan})> perbaruiBarangMaster({
     required Barang barangLama,
+    String? kodeSku,
     required String namaBarang,
     required String kategori,
     required String jenisBarang,
@@ -132,6 +147,9 @@ class PengendaliInventaris extends ChangeNotifier {
     double? rasioSatuanGrosir,
     double? hargaJualGrosir,
   }) async {
+    final galat = _validasiBatasMinimum(jenisBarang, batasStokMinimum);
+    if (galat != null) return (berhasil: false, pesan: galat);
+
     final satuanDasarLama = barangLama.daftarSatuan
         .where((s) => s.namaSatuan.toLowerCase() == barangLama.satuanDasar.toLowerCase())
         .firstOrNull;
@@ -153,7 +171,7 @@ class PengendaliInventaris extends ChangeNotifier {
     final Barang entitasBaru = jenisBarang == 'CURAH'
         ? BarangCurah(
       id: barangLama.id,
-      kodeSku: barangLama.kodeSku,
+      kodeSku: kodeSku ?? barangLama.kodeSku,
       namaBarang: namaBarang.trim(),
       kategori: kategori.trim().isEmpty ? 'Umum' : kategori.trim(),
       satuanDasar: satuanDasar,
@@ -166,7 +184,7 @@ class PengendaliInventaris extends ChangeNotifier {
     )
         : BarangKemasan(
       id: barangLama.id,
-      kodeSku: barangLama.kodeSku,
+      kodeSku: kodeSku ?? barangLama.kodeSku,
       namaBarang: namaBarang.trim(),
       kategori: kategori.trim().isEmpty ? 'Umum' : kategori.trim(),
       satuanDasar: satuanDasar,
@@ -180,6 +198,19 @@ class PengendaliInventaris extends ChangeNotifier {
 
     await _repoInventaris.perbaruiMasterBarang(entitasBaru, daftarSatuan);
     await muatUlangInventaris();
+    return (berhasil: true, pesan: 'Perubahan ${namaBarang.trim()} disimpan.');
+  }
+
+  /// Batas stok minimum wajib bermakna. Untuk barang curah nilainya dinyatakan
+  /// dalam satuan dasar (misal gram), sehingga tidak boleh memakai angka bawaan
+  /// yang kebetulan dipakai barang kemasan.
+  static String? _validasiBatasMinimum(String jenisBarang, double batas) {
+    if (batas <= 0) {
+      return jenisBarang == 'CURAH'
+          ? 'Batas stok minimum barang curah wajib diisi dalam satuan dasar dan lebih dari nol.'
+          : 'Batas stok minimum wajib diisi dan lebih dari nol.';
+    }
+    return null;
   }
 
   Future<void> nonaktifkanBarang(String idBarang) async {
@@ -207,6 +238,26 @@ class PengendaliInventaris extends ChangeNotifier {
     return hasil;
   }
 
+  Future<HasilRetur> catatRetur({
+    required String idBarang,
+    required String namaSatuan,
+    required double kuantitas,
+    double? hargaSatuan,
+    String? catatan,
+  }) async {
+    final hasil = await _catatRetur.jalankan(
+      idBarang: idBarang,
+      namaSatuan: namaSatuan,
+      kuantitas: kuantitas,
+      hargaSatuan: hargaSatuan,
+      catatan: catatan,
+    );
+    if (hasil.berhasil) {
+      await muatUlangInventaris();
+    }
+    return hasil;
+  }
+
   Future<({bool berhasil, String pesan, double selisihDasar})> eksekusiOpname({
     required String idBarang,
     required double jumlahFisikDasar,
@@ -221,6 +272,58 @@ class PengendaliInventaris extends ChangeNotifier {
       await muatUlangInventaris();
     }
     return hasil;
+  }
+
+  Future<void> muatArus(int hari) async {
+    rentangArusHari = hari;
+    arusPersediaan = await _repoInventaris.ambilArusPersediaan(hari: hari);
+    notifyListeners();
+  }
+
+  /// Memasukkan banyak barang dari teks CSV. Baris yang gagal dilaporkan
+  /// satu per satu, dan baris yang sah tetap tersimpan.
+  Future<({bool berhasil, String pesan})> imporBarangCsv(String teks) async {
+    final hasil = ParsingBarangCsv.urai(teks);
+    if (hasil.baris.isEmpty) {
+      return (
+        berhasil: false,
+        pesan: hasil.adaGalat
+            ? 'Tidak ada baris sah. ${hasil.galat.first}'
+            : 'Tidak ada baris yang dapat dibaca.',
+      );
+    }
+
+    var berhasil = 0;
+    final gagal = <String>[...hasil.galat];
+
+    for (final baris in hasil.baris) {
+      final res = await tambahBarangMaster(
+        namaBarang: baris.nama,
+        kategori: baris.kategori,
+        jenisBarang: baris.jenisBarang,
+        satuanDasar: baris.satuanDasar,
+        hppTerakhir: baris.hpp,
+        batasStokMinimum: baris.batasMinimum,
+        hargaJualDasar: baris.hargaJual,
+        namaSatuanGrosir: baris.satuanGrosir,
+        rasioSatuanGrosir: baris.rasioGrosir,
+        hargaJualGrosir: baris.hargaGrosir,
+      );
+      if (res.berhasil) {
+        berhasil++;
+      } else {
+        gagal.add('Baris ${baris.nomorBaris}: ${res.pesan}');
+      }
+    }
+
+    await muatUlangInventaris();
+
+    return (
+      berhasil: berhasil > 0,
+      pesan: gagal.isEmpty
+          ? '$berhasil barang ditambahkan.'
+          : '$berhasil barang ditambahkan, ${gagal.length} baris bermasalah: ${gagal.first}',
+    );
   }
 
   Future<List<KejadianStok>> ambilLogBarang(String idBarang) {

@@ -183,6 +183,70 @@ class _LayarJejakAuditState extends State<LayarJejakAudit> {
                   ],
                 ),
               ),
+              // Integritas buku besar
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                color: widget.modeGelap ? TemaSaksiWarung.panelGelap : Colors.grey.shade100,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'INTEGRITAS BUKU BESAR',
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: pa.sedangMemeriksaIntegritas ? null : pa.periksaIntegritas,
+                          icon: const Icon(Icons.shield_outlined, size: 16),
+                          label: Text(
+                            pa.sedangMemeriksaIntegritas ? 'MEMERIKSA...' : 'PERIKSA',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (pa.hasilIntegritas != null)
+                      Text(
+                        pa.hasilIntegritas!.pesan,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: pa.hasilIntegritas!.sah
+                              ? TemaSaksiWarung.hijauAman
+                              : TemaSaksiWarung.merahPeringatan,
+                        ),
+                      ),
+                    if (pa.hasilIntegritas != null && pa.selisihStok.isEmpty)
+                      const Text(
+                        'Saldo data induk sama dengan jumlah mutasi buku besar.',
+                        style: TextStyle(fontSize: 11, color: Colors.grey),
+                      ),
+                    if (pa.selisihStok.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${pa.selisihStok.length} barang memiliki saldo tersimpan yang tidak sama dengan jumlah mutasi:',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: TemaSaksiWarung.merahPeringatan,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      ...pa.selisihStok.take(3).map(
+                            (selisih) => Text(
+                              '• ${selisih.namaBarang}: ${selisih.ringkasan}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: TemaSaksiWarung.merahPeringatan,
+                              ),
+                            ),
+                          ),
+                    ],
+                  ],
+                ),
+              ),
               // Filter bar (Category + Operator)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

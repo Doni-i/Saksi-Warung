@@ -27,13 +27,30 @@ class CatatStokMasuk {
       return (berhasil: false, pesan: 'Barang tidak ditemukan.');
     }
 
+    final double deltaDasar;
+    try {
+      deltaDasar = barang.hitungPenguranganDasar(kuantitasMasuk, namaSatuan);
+    } on ArgumentError {
+      return (
+      berhasil: false,
+      pesan: 'Satuan "$namaSatuan" tidak terdaftar untuk ${barang.namaBarang}.',
+      );
+    }
+
     final operatorAktif = await _repoTransaksi.ambilOperatorAktif();
-    final deltaDasar = barang.hitungPenguranganDasar(kuantitasMasuk, namaSatuan);
 
     double? hppPerDasarBaru;
     if (!konsumsiPribadiKeluar && totalHargaKulakan != null && totalHargaKulakan > 0 && deltaDasar > 0) {
       hppPerDasarBaru = totalHargaKulakan / deltaDasar;
     }
+
+    // Bila total harga beli tidak diisi, harga pokok tidak boleh memakai nilai
+    // lama tanpa dasar: dipakai harga pokok dari pembelian terakhir.
+    final hppAcuan = hppPerDasarBaru ??
+        (konsumsiPribadiKeluar
+            ? barang.hppTerakhir
+            : (await _repoInventaris.ambilHppTerakhirKulakan(barang.id) ??
+                barang.hppTerakhir));
 
     final kejadian = KejadianStok(
       id: _uuid.v4(),
@@ -43,7 +60,7 @@ class CatatStokMasuk {
           ? JenisKejadianStok.konsumsiPribadi
           : JenisKejadianStok.kulakanMasuk,
       deltaSatuanDasar: konsumsiPribadiKeluar ? -deltaDasar : deltaDasar,
-      hppSaatKejadian: hppPerDasarBaru ?? barang.hppTerakhir,
+      hppSaatKejadian: hppAcuan,
       catatan: catatan ??
           (konsumsiPribadiKeluar
               ? 'Ambil sendiri ($kuantitasMasuk $namaSatuan)'

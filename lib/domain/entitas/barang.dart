@@ -31,24 +31,70 @@ abstract class Barang {
   bool get apakahStokMenipis => stokTercatatDasar <= batasStokMinimum;
   bool get apakahStokMinus => stokTercatatDasar < 0.0;
 
+  bool get punyaSatuan => daftarSatuan.isNotEmpty;
+
   double? get valuasiModalTercatat =>
       hppTerakhir != null ? stokTercatatDasar * hppTerakhir! : null;
 
-  SatuanBarang cariSatuan(String namaSatuan) {
-    return daftarSatuan.firstWhere(
-          (s) => s.namaSatuan.toLowerCase() == namaSatuan.toLowerCase(),
-      orElse: () => SatuanBarang(
-        id: 'fallback_$id',
-        idBarang: id,
-        namaSatuan: satuanDasar,
-        rasioKeDasar: 1.0,
-        hargaJual: hppTerakhir ?? 0.0,
-      ),
-    );
+  /// Mencari satuan terdaftar tanpa melempar kesalahan.
+  SatuanBarang? cariSatuanOpsional(String namaSatuan) {
+    final dicari = namaSatuan.trim().toLowerCase();
+    for (final satuan in daftarSatuan) {
+      if (satuan.namaSatuan.toLowerCase() == dicari) return satuan;
+    }
+    return null;
   }
 
-  double hitungPenguranganDasar(double kuantitasJual, String namaSatuan);
-  double hitungTotalHarga(double kuantitasJual, String namaSatuan, {double? hargaOverride});
+  /// Mengembalikan satuan terdaftar.
+  ///
+  /// Tidak ada satuan pengganti: nama satuan yang salah harus terlihat sebagai
+  /// kesalahan, bukan diam-diam dihitung sebagai harga nol.
+  SatuanBarang cariSatuan(String namaSatuan) {
+    final satuan = cariSatuanOpsional(namaSatuan);
+    if (satuan == null) {
+      throw ArgumentError.value(
+        namaSatuan,
+        'namaSatuan',
+        'Satuan tidak terdaftar pada barang "$namaBarang"',
+      );
+    }
+    return satuan;
+  }
+
+  /// Konversi kuantitas satuan apa pun ke satuan dasar, murni memakai
+  /// [SatuanBarang.rasioKeDasar]. Tidak ada asumsi bawaan seperti kg = 1000.
+  double konversiKeDasar(double kuantitas, String namaSatuan) =>
+      cariSatuan(namaSatuan).konversiKeSatuanDasar(kuantitas);
+
+  double hitungPenguranganDasar(double kuantitasJual, String namaSatuan) =>
+      konversiKeDasar(kuantitasJual, namaSatuan);
+
+  double hitungTotalHarga(
+    double kuantitasJual,
+    String namaSatuan, {
+    double? hargaOverride,
+  }) {
+    if (hargaOverride != null) return kuantitasJual * hargaOverride;
+    return kuantitasJual * cariSatuan(namaSatuan).hargaJual;
+  }
+
+  /// Satu pintu perhitungan penjualan.
+  ///
+  /// Satuan dicari secara ketat lewat [cariSatuan], lalu delta persediaan dan
+  /// nilai uang diturunkan dari satuan yang sama. Pemanggil cukup menangani
+  /// satu kegagalan: satuan tidak terdaftar.
+  ({SatuanBarang satuan, double deltaDasar, double total}) rencanaPenjualan(
+    double kuantitas,
+    String namaSatuan, {
+    double? hargaOverride,
+  }) {
+    final satuan = cariSatuan(namaSatuan);
+    return (
+      satuan: satuan,
+      deltaDasar: hitungPenguranganDasar(kuantitas, namaSatuan),
+      total: hitungTotalHarga(kuantitas, namaSatuan, hargaOverride: hargaOverride),
+    );
+  }
 
   Map<String, Object?> kePetaSqlMaster(String waktuBuat) => {
     'id': id,
@@ -81,19 +127,6 @@ class BarangKemasan extends Barang {
 
   @override
   String get jenisBarang => 'KEMASAN';
-
-  @override
-  double hitungPenguranganDasar(double kuantitasJual, String namaSatuan) {
-    final satuan = cariSatuan(namaSatuan);
-    return satuan.konversiKeSatuanDasar(kuantitasJual);
-  }
-
-  @override
-  double hitungTotalHarga(double kuantitasJual, String namaSatuan, {double? hargaOverride}) {
-    if (hargaOverride != null) return kuantitasJual * hargaOverride;
-    final satuan = cariSatuan(namaSatuan);
-    return kuantitasJual * satuan.hargaJual;
-  }
 }
 
 class BarangCurah extends Barang {
@@ -113,21 +146,4 @@ class BarangCurah extends Barang {
 
   @override
   String get jenisBarang => 'CURAH';
-
-  @override
-  double hitungPenguranganDasar(double kuantitasJual, String namaSatuan) {
-    final unitLower = namaSatuan.toLowerCase();
-    if (unitLower == 'kg' || unitLower == 'liter') {
-      return kuantitasJual * 1000.0;
-    }
-    final satuan = cariSatuan(namaSatuan);
-    return satuan.konversiKeSatuanDasar(kuantitasJual);
-  }
-
-  @override
-  double hitungTotalHarga(double kuantitasJual, String namaSatuan, {double? hargaOverride}) {
-    if (hargaOverride != null) return kuantitasJual * hargaOverride;
-    final satuan = cariSatuan(namaSatuan);
-    return kuantitasJual * satuan.hargaJual;
-  }
 }

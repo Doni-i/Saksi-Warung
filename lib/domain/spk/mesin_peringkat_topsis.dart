@@ -3,6 +3,20 @@ import '../entitas/hasil_peringkat_spk.dart';
 import 'strategi_pemeringkatan.dart';
 
 class MesinPeringkatTopsis implements StrategiPemeringkatan {
+  /// Arah pengaruh kriteria frekuensi anomali.
+  ///
+  /// `true`  : barang yang sering berselisih lebih mendesak dicek dan dibeli
+  ///           ulang, sehingga anomali menaikkan prioritas.
+  /// `false` : anomali menurunkan prioritas (makin sering selisih, makin
+  ///           ditunda pengadaannya).
+  static const bool anomaliSebagaiKriteriaBenefit = true;
+
+  /// Nilai kriteria anomali sesuai arah yang dipilih di atas.
+  static double nilaiKriteriaAnomali(int frekuensiAnomali) {
+    final positif = frekuensiAnomali < 0 ? 0.0 : frekuensiAnomali.toDouble();
+    return anomaliSebagaiKriteriaBenefit ? positif : 1.0 / (1.0 + positif);
+  }
+
   @override
   List<HasilPeringkatSpk> hitungPeringkat(
       List<MetrikKandidatKulakan> kandidat,
@@ -44,7 +58,7 @@ class MesinPeringkatTopsis implements StrategiPemeringkatan {
         math.max(0.0, item.kecepatanKeluar7Hari),
         math.max(0.0, item.rasioUrgensiStok),
         math.max(0.0, item.marginPersen ?? medianMargin),
-        math.max(0.0, item.frekuensiAnomali.toDouble()),
+        nilaiKriteriaAnomali(item.frekuensiAnomali),
       ];
     });
 
@@ -86,8 +100,10 @@ class MesinPeringkatTopsis implements StrategiPemeringkatan {
       double dPlusSq = 0.0;
       double dMinSq = 0.0;
       for (int j = 0; j < jumlahKriteria; j++) {
-        dPlusSq += math.pow(matriksY[i][j] - idealPositif[j], 2);
-        dMinSq += math.pow(matriksY[i][j] - idealNegatif[j], 2);
+        final selisihPositif = matriksY[i][j] - idealPositif[j];
+        final selisihNegatif = matriksY[i][j] - idealNegatif[j];
+        dPlusSq += selisihPositif * selisihPositif;
+        dMinSq += selisihNegatif * selisihNegatif;
       }
       final dPlus = math.sqrt(dPlusSq);
       final dMin = math.sqrt(dMinSq);

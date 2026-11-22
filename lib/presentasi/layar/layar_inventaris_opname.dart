@@ -33,11 +33,159 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
     widget.pengendaliInventaris.muatUlangInventaris();
   }
 
+  String _kueri = '';
+  String _filterKategori = 'SEMUA';
+  bool _hanyaPerluCek = false;
+
+  List<String> _kategoriTersedia(PengendaliInventaris pi) {
+    final kategori = pi.daftarBarang.map((b) => b.kategori).toSet().toList()..sort();
+    return ['SEMUA', ...kategori];
+  }
+
+  List<Barang> _daftarTampil(PengendaliInventaris pi) {
+    final kueri = _kueri.trim().toLowerCase();
+    return pi.daftarBarang.where((b) {
+      if (_hanyaPerluCek && !(b.apakahStokMinus || b.apakahStokMenipis)) return false;
+      if (_filterKategori != 'SEMUA' && b.kategori != _filterKategori) return false;
+      if (kueri.isEmpty) return true;
+      final sku = (b.kodeSku ?? '').toLowerCase();
+      return b.namaBarang.toLowerCase().contains(kueri) || sku.contains(kueri);
+    }).toList();
+  }
+
+  void _bukaImporCsv() {
+    final ctrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'IMPOR BARANG DARI CSV',
+          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+        ),
+        content: SizedBox(
+          width: 540,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Satu baris satu barang, dipisah titik koma:\n'
+                'nama ; kategori ; jenis ; satuan dasar ; harga jual ; hpp ; batas minimum ; satuan grosir ; isi grosir ; harga grosir\n\n'
+                'jenis diisi KEMASAN atau CURAH. Kolom hpp dan grosir boleh dikosongkan.',
+                style: TextStyle(fontSize: 11),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: ctrl,
+                maxLines: 8,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                decoration: const InputDecoration(
+                  hintText:
+                      'Chiki ; Makanan Ringan ; KEMASAN ; Bungkus ; 3500 ; 2600 ; 15 ; Renceng ; 10 ; 32000',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('BATAL')),
+          ElevatedButton(
+            onPressed: () async {
+              final res = await widget.pengendaliInventaris.imporBarangCsv(ctrl.text);
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text(res.pesan)));
+              }
+            },
+            child: const Text('IMPOR'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _bukaArusPersediaan() async {
+    await widget.pengendaliInventaris.muatArus(widget.pengendaliInventaris.rentangArusHari);
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctxSheet, setSheet) {
+          final pi = widget.pengendaliInventaris;
+          return SizedBox(
+            height: MediaQuery.of(ctxSheet).size.height * 0.8,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'ARUS PERSEDIAAN',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                        ),
+                      ),
+                      ...[7, 30].map(
+                        (h) => Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: ChoiceChip(
+                            label: Text('$h hari', style: const TextStyle(fontSize: 11)),
+                            selected: pi.rentangArusHari == h,
+                            onSelected: (_) async {
+                              await pi.muatArus(h);
+                              setSheet(() {});
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: pi.arusPersediaan.isEmpty
+                      ? const Center(child: Text('Belum ada mutasi pada rentang ini.'))
+                      : ListView.builder(
+                          itemCount: pi.arusPersediaan.length,
+                          itemBuilder: (c, i) {
+                            final a = pi.arusPersediaan[i];
+                            return ListTile(
+                              dense: true,
+                              title: Text(
+                                a.namaBarang,
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: Text(
+                                'Masuk ${a.masuk.toStringAsFixed(0)} • Keluar ${a.keluar.toStringAsFixed(0)} ${a.satuanDasar}',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              trailing: Text(
+                                '${a.bersih >= 0 ? '+' : ''}${a.bersih.toStringAsFixed(0)}',
+                                style: const TextStyle(fontWeight: FontWeight.w900),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _bukaKartuStokBarang(Barang barang) async {
     final riwayat = await widget.pengendaliInventaris.ambilLogBarang(barang.id);
     if (!mounted) return;
 
-    showModalBottomSheet(
+    await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: widget.modeGelap ? TemaSaksiWarung.kartuGelap : TemaSaksiWarung.kanvasBersih,
@@ -306,6 +454,26 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.assignment_return, size: 16),
+                  label: const Text(
+                    'RETUR DARI PEMBELI (BARANG KEMBALI)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                  ),
+                  onPressed: () async {
+                    final q = double.tryParse(ctrlQty.text) ?? 0.0;
+                    final res = await pi.catatRetur(
+                      idBarang: barang.id,
+                      namaSatuan: satuanDipilih,
+                      kuantitas: q,
+                    );
+                    if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.pesan)));
+                    }
+                  },
+                ),
                 const Divider(height: 28),
                 const Text(
                   '2. REKONSILIASI STOCK OPNAME (HITUNG FISIK RAK)',
@@ -355,6 +523,7 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
         .firstOrNull;
 
     final ctrlNama = TextEditingController(text: barangUntukEdit?.namaBarang ?? '');
+    final ctrlSku = TextEditingController(text: barangUntukEdit?.kodeSku ?? '');
     final ctrlKategori = TextEditingController(text: barangUntukEdit?.kategori ?? 'Umum');
     final ctrlDasar = TextEditingController(text: barangUntukEdit?.satuanDasar ?? 'Pcs');
     final ctrlHargaEcer = TextEditingController(
@@ -365,8 +534,12 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
           ? barangUntukEdit!.hppTerakhir!.toStringAsFixed(0)
           : '',
     );
+    // Barang baru tidak diberi angka bawaan: batas minimum harus dinyatakan
+    // sendiri, terutama untuk barang curah yang satuannya gram/mililiter.
     final ctrlBatasMin = TextEditingController(
-      text: (barangUntukEdit?.batasStokMinimum ?? 5.0).toStringAsFixed(0),
+      text: barangUntukEdit != null
+          ? barangUntukEdit.batasStokMinimum.toStringAsFixed(0)
+          : '',
     );
     final ctrlSatuanGrosir = TextEditingController(text: satuanGrosirAwal?.namaSatuan ?? '');
     final ctrlRasioGrosir = TextEditingController(
@@ -393,6 +566,10 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                 TextField(
                   controller: ctrlNama,
                   decoration: const InputDecoration(labelText: 'Nama Barang'),
+                ),
+                TextField(
+                  controller: ctrlSku,
+                  decoration: const InputDecoration(labelText: 'Kode SKU (Opsional)'),
                 ),
                 TextField(
                   controller: ctrlKategori,
@@ -426,8 +603,10 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                 TextField(
                   controller: ctrlBatasMin,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Batas Stok Minimum (dalam satuan dasar)',
+                  decoration: InputDecoration(
+                    labelText: jenis == 'CURAH'
+                        ? 'Batas Stok Minimum (satuan dasar, misal gram) — wajib'
+                        : 'Batas Stok Minimum (dalam satuan dasar) — wajib',
                   ),
                 ),
                 const Divider(),
@@ -492,49 +671,62 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                 if (ctrlNama.text.trim().isEmpty) return;
                 final satuanDasarFinal =
                 ctrlDasar.text.trim().isEmpty ? 'Pcs' : ctrlDasar.text.trim();
-                final batasMinFinal = double.tryParse(ctrlBatasMin.text) ?? 5.0;
+                final batasMinFinal = double.tryParse(ctrlBatasMin.text);
+                if (batasMinFinal == null || batasMinFinal <= 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        jenis == 'CURAH'
+                            ? 'Batas stok minimum barang curah wajib diisi dalam satuan dasar (misal gram) dan lebih dari nol.'
+                            : 'Batas stok minimum wajib diisi dan lebih dari nol.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
                 final hargaDasarFinal = double.tryParse(ctrlHargaEcer.text) ?? 0.0;
 
-                if (sedangEdit) {
-                  await widget.pengendaliInventaris.perbaruiBarangMaster(
-                    barangLama: barangUntukEdit,
-                    namaBarang: ctrlNama.text,
-                    kategori: ctrlKategori.text,
-                    jenisBarang: jenis,
-                    satuanDasar: satuanDasarFinal,
-                    hppTerakhir: double.tryParse(ctrlHpp.text),
-                    batasStokMinimum: batasMinFinal,
-                    hargaJualDasar: hargaDasarFinal,
-                    namaSatuanGrosir: ctrlSatuanGrosir.text,
-                    rasioSatuanGrosir: double.tryParse(ctrlRasioGrosir.text),
-                    hargaJualGrosir: double.tryParse(ctrlHargaGrosir.text),
-                  );
-                } else {
-                  await widget.pengendaliInventaris.tambahBarangMaster(
-                    namaBarang: ctrlNama.text,
-                    kategori: ctrlKategori.text,
-                    jenisBarang: jenis,
-                    satuanDasar: satuanDasarFinal,
-                    hppTerakhir: double.tryParse(ctrlHpp.text),
-                    batasStokMinimum: batasMinFinal,
-                    hargaJualDasar: hargaDasarFinal,
-                    namaSatuanGrosir: ctrlSatuanGrosir.text,
-                    rasioSatuanGrosir: double.tryParse(ctrlRasioGrosir.text),
-                    hargaJualGrosir: double.tryParse(ctrlHargaGrosir.text),
-                  );
+                final hasil = sedangEdit
+                    ? await widget.pengendaliInventaris.perbaruiBarangMaster(
+                        barangLama: barangUntukEdit,
+                        kodeSku: ctrlSku.text.trim().isEmpty ? null : ctrlSku.text.trim(),
+                        namaBarang: ctrlNama.text,
+                        kategori: ctrlKategori.text,
+                        jenisBarang: jenis,
+                        satuanDasar: satuanDasarFinal,
+                        hppTerakhir: double.tryParse(ctrlHpp.text),
+                        batasStokMinimum: batasMinFinal,
+                        hargaJualDasar: hargaDasarFinal,
+                        namaSatuanGrosir: ctrlSatuanGrosir.text,
+                        rasioSatuanGrosir: double.tryParse(ctrlRasioGrosir.text),
+                        hargaJualGrosir: double.tryParse(ctrlHargaGrosir.text),
+                      )
+                    : await widget.pengendaliInventaris.tambahBarangMaster(
+                        kodeSku: ctrlSku.text.trim().isEmpty ? null : ctrlSku.text.trim(),
+                        namaBarang: ctrlNama.text,
+                        kategori: ctrlKategori.text,
+                        jenisBarang: jenis,
+                        satuanDasar: satuanDasarFinal,
+                        hppTerakhir: double.tryParse(ctrlHpp.text),
+                        batasStokMinimum: batasMinFinal,
+                        hargaJualDasar: hargaDasarFinal,
+                        namaSatuanGrosir: ctrlSatuanGrosir.text,
+                        rasioSatuanGrosir: double.tryParse(ctrlRasioGrosir.text),
+                        hargaJualGrosir: double.tryParse(ctrlHargaGrosir.text),
+                      );
+
+                if (!hasil.berhasil) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(hasil.pesan)));
+                  }
+                  return;
                 }
 
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        sedangEdit
-                            ? 'Perubahan ${ctrlNama.text.trim()} disimpan.'
-                            : 'Master barang ${ctrlNama.text.trim()} ditambahkan.',
-                      ),
-                    ),
-                  );
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(hasil.pesan)));
                 }
               },
               child: Text(
@@ -581,6 +773,64 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: TextField(
+                decoration: const InputDecoration(
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search, size: 18),
+                  hintText: 'Cari nama barang atau SKU',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() => _kueri = v),
+              ),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  FilterChip(
+                    label: const Text('Perlu cek stok', style: TextStyle(fontSize: 11)),
+                    selected: _hanyaPerluCek,
+                    onSelected: (v) => setState(() => _hanyaPerluCek = v),
+                  ),
+                  const SizedBox(width: 8),
+                  ..._kategoriTersedia(pi).map(
+                    (k) => Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(k, style: const TextStyle(fontSize: 11)),
+                        selected: _filterKategori == k,
+                        onSelected: (_) => setState(() => _filterKategori = k),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.upload_file, size: 16),
+                      label: const Text('IMPOR CSV', style: TextStyle(fontSize: 11)),
+                      onPressed: _bukaImporCsv,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.timeline, size: 16),
+                      label: const Text('ARUS PERSEDIAAN', style: TextStyle(fontSize: 11)),
+                      onPressed: _bukaArusPersediaan,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             if (pi.daftarAnomali.isNotEmpty)
               Container(
                 width: double.infinity,
@@ -596,10 +846,21 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                 ),
               ),
             Expanded(
-              child: ListView.builder(
-                itemCount: pi.daftarBarang.length,
+              child: Builder(
+                builder: (_) {
+                  final daftar = _daftarTampil(pi);
+                  if (daftar.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'Tidak ada barang yang cocok dengan penyaring ini.',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    );
+                  }
+                  return ListView.builder(
+                itemCount: daftar.length,
                 itemBuilder: (ctx, idx) {
-                  final b = pi.daftarBarang[idx];
+                  final b = daftar[idx];
                   final ringkasanSatuan = b.daftarSatuan
                       .map((s) => '${s.namaSatuan}: Rp ${s.hargaJual.toStringAsFixed(0)}')
                       .join(' • ');
@@ -652,6 +913,8 @@ class _LayarInventarisOpnameState extends State<LayarInventarisOpname> {
                       ],
                     ),
                   );
+                },
+              );
                 },
               ),
             ),

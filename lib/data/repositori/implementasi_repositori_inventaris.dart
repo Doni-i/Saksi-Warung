@@ -1,19 +1,28 @@
 import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
+import '../../domain/entitas/arus_persediaan.dart';
 import '../../domain/entitas/barang.dart';
 import '../../domain/entitas/kejadian_stok.dart';
 import '../../domain/entitas/satuan_barang.dart';
 import '../../domain/repositori/kontrak_repositori_inventaris.dart';
 import '../../inti/basis_data/pengelola_basis_data.dart';
+import 'penyusun_rantai_buku_besar.dart';
 
 class ImplementasiRepositoriInventaris implements KontrakRepositoriInventaris {
-  final PengelolaBasisData _pengelolaDb;
+  final Future<Database> Function() _buka;
+
+  /// Konstruktor produksi.
+  ImplementasiRepositoriInventaris(PengelolaBasisData pengelola)
+      : _buka = (() => pengelola.basisData);
+
+  /// Konstruktor pengujian: menerima pembuka basis data apa pun.
+  ImplementasiRepositoriInventaris.denganPembuka(this._buka);
+
   static const _uuid = Uuid();
 
-  ImplementasiRepositoriInventaris(this._pengelolaDb);
 
-  Future<Database> get _db => _pengelolaDb.basisData;
+  Future<Database> get _db => _buka();
 
   Future<({String id, String nama})> _ambilOperatorAktifTxn(Transaction txn) async {
     final rows = await txn.query(
@@ -353,7 +362,7 @@ class ImplementasiRepositoriInventaris implements KontrakRepositoriInventaris {
         ..['stok_sesudah'] = stokSesudah
         ..['nama_operator_saat_itu'] = kejadian.namaOperatorSaatItu ?? operator.nama;
 
-      await txn.insert('buku_besar_stok', petaKejadian);
+      await PenyusunRantaiBukuBesar.simpan(txn, petaKejadian);
 
       final updateMaster = <String, Object?>{
         'stok_tercatat_dasar': stokSesudah,
@@ -394,6 +403,53 @@ class ImplementasiRepositoriInventaris implements KontrakRepositoriInventaris {
       limit: batas,
     );
     return rows.map(KejadianStok.dariPetaSql).toList();
+  }
+
+  @override
+  Future<double?> ambilHppTerakhirKulakan(String idBarang) async {
+    final db = await _db;
+    final rows = await db.query(
+      'buku_besar_stok',
+      columns: ['hpp_saat_kejadian'],
+      where: "id_barang = ? AND jenis_kejadian = 'KULAKAN_MASUK' AND hpp_saat_kejadian IS NOT NULL",
+      whereArgs: [idBarang],
+      orderBy: 'waktu_kejadian DESC, rowid DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return (rows.first['hpp_saat_kejadian'] as num?)?.toDouble();
+  }
+
+  @override
+  Future<List<ArusPersediaanBarang>> ambilArusPersediaan({required int hari}) async {
+    final db = await _db;
+    final batas = DateTime.now().subtract(Duration(days: hari)).toIso8601String();
+    final baris = await db.rawQuery('''
+      SELECT
+        m.id,
+        m.nama_barang,
+        m.satuan_dasar,
+        COALESCE(SUM(CASE WHEN b.delta_satuan_dasar > 0 THEN b.delta_satuan_dasar ELSE 0 END), 0.0) AS masuk,
+        COALESCE(SUM(CASE WHEN b.delta_satuan_dasar < 0 THEN -b.delta_satuan_dasar ELSE 0 END), 0.0) AS keluar
+      FROM master_barang m
+      LEFT JOIN buku_besar_stok b
+        ON b.id_barang = m.id AND b.waktu_kejadian >= ?
+      WHERE m.aktif = 1
+      GROUP BY m.id
+      ORDER BY keluar DESC, m.nama_barang ASC
+    ''', [batas]);
+
+    return baris
+        .map(
+          (r) => ArusPersediaanBarang(
+            idBarang: r['id'] as String,
+            namaBarang: r['nama_barang'] as String,
+            satuanDasar: r['satuan_dasar'] as String,
+            masuk: (r['masuk'] as num).toDouble(),
+            keluar: (r['keluar'] as num).toDouble(),
+          ),
+        )
+        .toList();
   }
 
   Barang _petakanKeEntitasBarang(

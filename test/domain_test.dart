@@ -24,9 +24,25 @@ void main() {
     expect(diubah.totalNominalBawaan, 3750.0);
   });
 
-  test('PengelolaKunciAudit hashes PIN deterministically', () {
-    final pk = PengelolaKunciAudit();
-    expect(pk.hitungHashPin('1234'), equals(pk.hitungHashPin('1234')));
-    expect(pk.hitungHashPin('1234'), isNot(equals(pk.hitungHashPin('4321'))));
+  test('PIN diturunkan deterministik dengan salt yang sama', () {
+    final salt = PengelolaKunciAudit.buatSalt();
+    expect(
+      PengelolaKunciAudit.turunkanPin('1234', saltBase64: salt),
+      equals(PengelolaKunciAudit.turunkanPin('1234', saltBase64: salt)),
+    );
+    expect(
+      PengelolaKunciAudit.turunkanPin('1234', saltBase64: salt),
+      isNot(equals(PengelolaKunciAudit.turunkanPin('4321', saltBase64: salt))),
+    );
+  });
+
+  test('salt berbeda menghasilkan turunan berbeda untuk PIN sama', () {
+    final saltA = PengelolaKunciAudit.buatSalt();
+    final saltB = PengelolaKunciAudit.buatSalt();
+    expect(saltA, isNot(equals(saltB)));
+    expect(
+      PengelolaKunciAudit.turunkanPin('1234', saltBase64: saltA),
+      isNot(equals(PengelolaKunciAudit.turunkanPin('1234', saltBase64: saltB))),
+    );
   });
 }

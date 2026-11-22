@@ -43,6 +43,11 @@ class _LayarSpkKulakanState extends State<LayarSpkKulakan> {
                   const Text('SPK PRIORITAS KULAKAN (AHP + TOPSIS)',
                       style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
                   IconButton(
+                    icon: const Icon(Icons.restart_alt, color: Colors.white70),
+                    tooltip: 'Kembalikan matriks perbandingan ke nilai bawaan',
+                    onPressed: ps.resetMatriksBawaan,
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.refresh, color: TemaSaksiWarung.aksenOranye),
                     onPressed: () => ps.muatDanHitung(),
                   ),

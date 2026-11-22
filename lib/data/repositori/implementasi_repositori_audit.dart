@@ -1,14 +1,34 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 import '../../domain/entitas/entri_audit.dart';
+import '../../domain/entitas/integritas_buku_besar.dart';
 import '../../domain/repositori/kontrak_repositori_audit.dart';
 import '../../inti/basis_data/pengelola_basis_data.dart';
+import '../../inti/keamanan/rantai_buku_besar.dart';
+import 'penyusun_rantai_buku_besar.dart';
 
 class ImplementasiRepositoriAudit implements KontrakRepositoriAudit {
-  final PengelolaBasisData _pengelolaDb;
+  final Future<Database> Function() _buka;
 
-  ImplementasiRepositoriAudit(this._pengelolaDb);
+  /// Konstruktor produksi.
+  ImplementasiRepositoriAudit(PengelolaBasisData pengelola)
+      : _buka = (() => pengelola.basisData);
 
-  Future<Database> get _db => _pengelolaDb.basisData;
+  /// Konstruktor pengujian: menerima pembuka basis data apa pun.
+  ImplementasiRepositoriAudit.denganPembuka(this._buka);
+
+  Future<Database> get _db => _buka();
+
+  /// Rentang setengah terbuka untuk satu hari, agar penyaring dapat memakai
+  /// indeks waktu dan tidak menghitung fungsi pada setiap baris.
+  static ({String awal, String akhir}) _rentangHari(String kunciTanggalIso) {
+    final awal = DateTime.parse('${kunciTanggalIso}T00:00:00.000');
+    return (
+      awal: awal.toIso8601String(),
+      akhir: awal.add(const Duration(days: 1)).toIso8601String(),
+    );
+  }
 
   String _kunciTanggal(DateTime dt) {
     final y = dt.year.toString().padLeft(4, '0');
@@ -150,8 +170,9 @@ class ImplementasiRepositoriAudit implements KontrakRepositoriAudit {
       }
 
       if (filterTanggalIso != null && filterTanggalIso.isNotEmpty) {
-        where.add('substr(b.waktu_kejadian, 1, 10) = ?');
-        args.add(filterTanggalIso);
+        final rentang = _rentangHari(filterTanggalIso);
+        where.add('b.waktu_kejadian >= ? AND b.waktu_kejadian < ?');
+        args.addAll([rentang.awal, rentang.akhir]);
       }
       if (filterIdOperator != null && filterIdOperator.isNotEmpty) {
         where.add('b.id_operator = ?');
@@ -227,8 +248,9 @@ class ImplementasiRepositoriAudit implements KontrakRepositoriAudit {
       final args = <Object?>[];
 
       if (filterTanggalIso != null && filterTanggalIso.isNotEmpty) {
-        where.add('substr(waktu_kejadian, 1, 10) = ?');
-        args.add(filterTanggalIso);
+        final rentang = _rentangHari(filterTanggalIso);
+        where.add('waktu_kejadian >= ? AND waktu_kejadian < ?');
+        args.addAll([rentang.awal, rentang.akhir]);
       }
       if (filterIdOperator != null && filterIdOperator.isNotEmpty) {
         where.add('id_operator = ?');
@@ -289,8 +311,9 @@ class ImplementasiRepositoriAudit implements KontrakRepositoriAudit {
         where.add("jenis_aktivitas LIKE '%GAGAL%'");
       }
       if (filterTanggalIso != null && filterTanggalIso.isNotEmpty) {
-        where.add('substr(waktu_kejadian, 1, 10) = ?');
-        args.add(filterTanggalIso);
+        final rentang = _rentangHari(filterTanggalIso);
+        where.add('waktu_kejadian >= ? AND waktu_kejadian < ?');
+        args.addAll([rentang.awal, rentang.akhir]);
       }
       if (filterIdOperator != null && filterIdOperator.isNotEmpty) {
         where.add('id_operator = ?');
@@ -337,6 +360,137 @@ class ImplementasiRepositoriAudit implements KontrakRepositoriAudit {
     return hasil;
   }
 
+  @override
+  Future<HasilVerifikasiRantai> verifikasiRantaiBukuBesar() async {
+    final db = await _db;
+    const ukuranHalaman = 2000;
+
+    var hashSebelum = RantaiBukuBesar.hashAwal;
+    var harapan = 1;
+    var diperiksa = 0;
+    var urutanTerakhir = 0;
+
+    while (true) {
+      final halaman = await db.query(
+        'buku_besar_stok',
+        where: 'urutan_rantai > ?',
+        whereArgs: [urutanTerakhir],
+        orderBy: 'urutan_rantai ASC',
+        limit: ukuranHalaman,
+      );
+      if (halaman.isEmpty) break;
+
+      for (final b in halaman) {
+        final urutan = (b['urutan_rantai'] as num).toInt();
+        if (urutan != harapan) {
+          return HasilVerifikasiRantai.terputus(
+            jumlahDiperiksa: diperiksa,
+            urutanRusak: urutan,
+            pesan: 'Rantai terputus: baris bernomor $urutan muncul setelah nomor ${harapan - 1}.',
+            hashUjung: base64Encode(hashSebelum),
+          );
+        }
+
+        final hashPenyambung = PenyusunRantaiBukuBesar.keByte(b['hash_sebelum']);
+        if (!PenyusunRantaiBukuBesar.samaIsi(hashPenyambung, hashSebelum)) {
+          return HasilVerifikasiRantai.terputus(
+            jumlahDiperiksa: diperiksa,
+            urutanRusak: urutan,
+            pesan: 'Hash penyambung baris ${b['id']} tidak cocok dengan baris sebelumnya.',
+            hashUjung: base64Encode(hashSebelum),
+          );
+        }
+
+        final hashHitung = RantaiBukuBesar.hashBaris(
+          b,
+          hashSebelum: hashSebelum,
+          urutan: urutan,
+        );
+        final hashTersimpan = PenyusunRantaiBukuBesar.keByte(b['hash_self']);
+        if (!PenyusunRantaiBukuBesar.samaIsi(hashHitung, hashTersimpan)) {
+          return HasilVerifikasiRantai.terputus(
+            jumlahDiperiksa: diperiksa,
+            urutanRusak: urutan,
+            pesan: 'Isi baris ${b['id']} berubah setelah ditandatangani.',
+            hashUjung: base64Encode(hashSebelum),
+          );
+        }
+
+        hashSebelum = hashHitung;
+        harapan++;
+        diperiksa++;
+      }
+
+      urutanTerakhir = (halaman.last['urutan_rantai'] as num).toInt();
+      if (halaman.length < ukuranHalaman) break;
+    }
+
+    // Ujung rantai tersimpan di luar tabel, sehingga penghapusan baris
+    // terakhir pun terlihat.
+    final ujung = await db.query('rantai_ujung', where: 'id = 1', limit: 1);
+    if (ujung.isNotEmpty) {
+      final urutanUjung = (ujung.first['urutan'] as num).toInt();
+      final hashUjung = PenyusunRantaiBukuBesar.keByte(ujung.first['hash']);
+      if (urutanUjung != diperiksa) {
+        return HasilVerifikasiRantai.terputus(
+          jumlahDiperiksa: diperiksa,
+          urutanRusak: urutanUjung,
+          pesan: 'Jumlah baris tidak sesuai ujung rantai: ujung mencatat '
+              '$urutanUjung, ditemukan $diperiksa.',
+          hashUjung: base64Encode(hashSebelum),
+        );
+      }
+      if (!PenyusunRantaiBukuBesar.samaIsi(hashUjung, hashSebelum)) {
+        return HasilVerifikasiRantai.terputus(
+          jumlahDiperiksa: diperiksa,
+          urutanRusak: urutanUjung,
+          pesan: 'Hash ujung rantai tidak cocok dengan baris terakhir.',
+          hashUjung: base64Encode(hashSebelum),
+        );
+      }
+    }
+
+    return HasilVerifikasiRantai.utuh(
+      jumlahDiperiksa: diperiksa,
+      hashUjung: base64Encode(hashSebelum),
+    );
+  }
+
+  @override
+  Future<List<SelisihStokTercatat>> periksaKonsistensiStok() async {
+    final db = await _db;
+    final baris = await db.rawQuery('''
+      SELECT
+        m.id,
+        m.nama_barang,
+        m.satuan_dasar,
+        m.stok_tercatat_dasar,
+        COALESCE(
+          (SELECT SUM(b.delta_satuan_dasar) FROM buku_besar_stok b WHERE b.id_barang = m.id),
+          0.0
+        ) AS stok_terhitung
+      FROM master_barang m
+      WHERE m.aktif = 1
+    ''');
+
+    final hasil = <SelisihStokTercatat>[];
+    for (final r in baris) {
+      final tercatat = (r['stok_tercatat_dasar'] as num?)?.toDouble() ?? 0.0;
+      final terhitung = (r['stok_terhitung'] as num?)?.toDouble() ?? 0.0;
+      if ((tercatat - terhitung).abs() <= 0.0001) continue;
+      hasil.add(
+        SelisihStokTercatat(
+          idBarang: r['id'] as String,
+          namaBarang: r['nama_barang'] as String,
+          satuanDasar: r['satuan_dasar'] as String,
+          stokTercatat: tercatat,
+          stokTerhitung: terhitung,
+        ),
+      );
+    }
+    return hasil;
+  }
+
   String _labelJenisKejadianStok(String jenis) {
     switch (jenis) {
       case 'PENJUALAN_KELUAR':
@@ -349,6 +503,10 @@ class ImplementasiRepositoriAudit implements KontrakRepositoriAudit {
         return 'Anomali Stok Minus';
       case 'KONSUMSI_PRIBADI':
         return 'Ambil Sendiri';
+      case 'RETUR_MASUK':
+        return 'Retur Dari Pembeli';
+      case 'KOREKSI_PENJUALAN':
+        return 'Koreksi Penjualan';
       default:
         return jenis;
     }

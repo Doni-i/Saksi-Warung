@@ -6,12 +6,19 @@ import '../../domain/spk/kalkulator_bobot_ahp.dart';
 import '../../inti/basis_data/pengelola_basis_data.dart';
 
 class ImplementasiRepositoriSpk implements KontrakRepositoriSpk {
-  final PengelolaBasisData _pengelolaDb;
+  final Future<Database> Function() _buka;
+
+  /// Konstruktor produksi.
+  ImplementasiRepositoriSpk(PengelolaBasisData pengelola)
+      : _buka = (() => pengelola.basisData);
+
+  /// Konstruktor pengujian: menerima pembuka basis data apa pun.
+  ImplementasiRepositoriSpk.denganPembuka(this._buka);
+
   static const _kunciMatriksAhp = 'matriks_bobot_ahp_v1';
 
-  ImplementasiRepositoriSpk(this._pengelolaDb);
 
-  Future<Database> get _db => _pengelolaDb.basisData;
+  Future<Database> get _db => _buka();
 
   @override
   Future<List<MetrikKandidatKulakan>> kumpulkanMetrikKandidat() async {
@@ -30,6 +37,9 @@ class ImplementasiRepositoriSpk implements KontrakRepositoriSpk {
           CASE 
             WHEN b.jenis_kejadian = 'PENJUALAN_KELUAR' AND b.waktu_kejadian >= ? 
             THEN ABS(b.delta_satuan_dasar) 
+            WHEN b.jenis_kejadian IN ('RETUR_MASUK', 'KOREKSI_PENJUALAN')
+                 AND b.waktu_kejadian >= ?
+            THEN -ABS(b.delta_satuan_dasar)
             ELSE 0.0 
           END
         ), 0.0) AS keluar_7_hari,
@@ -41,19 +51,24 @@ class ImplementasiRepositoriSpk implements KontrakRepositoriSpk {
           END
         ), 0) AS frekuensi_anomali,
         (
-          SELECT MAX(s.harga_jual / s.rasio_ke_dasar)
+          -- Harga jual per satuan dasar diambil dari satuan dengan rasio
+          -- terkecil (satuan eceran), bukan nilai maksimum yang bisa saja
+          -- berasal dari satuan grosir.
+          SELECT s.harga_jual / s.rasio_ke_dasar
           FROM satuan_barang s
           WHERE s.id_barang = m.id AND s.rasio_ke_dasar > 0
-        ) AS harga_jual_dasar_maks
+          ORDER BY s.rasio_ke_dasar ASC, s.harga_jual ASC
+          LIMIT 1
+        ) AS harga_jual_dasar
       FROM master_barang m
       LEFT JOIN buku_besar_stok b ON m.id = b.id_barang
       WHERE m.aktif = 1
       GROUP BY m.id
-    ''', [batas7Hari]);
+    ''', [batas7Hari, batas7Hari]);
 
     return rows.map((r) {
       final hpp = (r['hpp_terakhir'] as num?)?.toDouble();
-      final hargaJualDasar = (r['harga_jual_dasar_maks'] as num?)?.toDouble();
+      final hargaJualDasar = (r['harga_jual_dasar'] as num?)?.toDouble();
 
       double? marginPersen;
       if (hpp != null && hpp > 0 && hargaJualDasar != null && hargaJualDasar > 0) {
@@ -88,9 +103,15 @@ class ImplementasiRepositoriSpk implements KontrakRepositoriSpk {
 
     try {
       final decoded = jsonDecode(rows.first['nilai'] as String) as List<dynamic>;
-      return decoded
+      final matriks = decoded
           .map((baris) => (baris as List<dynamic>).map((v) => (v as num).toDouble()).toList())
           .toList();
+      // Matriks tersimpan yang tidak sah tidak boleh dipakai: jatuh kembali
+      // ke matriks bawaan agar perhitungan tetap dapat dipertanggungjawabkan.
+      if (!KalkulatorBobotAhp.matriksSah(matriks)) {
+        return KalkulatorBobotAhp.matriksBawaan();
+      }
+      return matriks;
     } catch (_) {
       return KalkulatorBobotAhp.matriksBawaan();
     }
@@ -98,6 +119,9 @@ class ImplementasiRepositoriSpk implements KontrakRepositoriSpk {
 
   @override
   Future<void> simpanMatriksPerbandinganAhp(List<List<double>> matriks) async {
+    if (!KalkulatorBobotAhp.matriksSah(matriks)) {
+      throw ArgumentError('Matriks perbandingan AHP tidak sah sehingga tidak disimpan.');
+    }
     final db = await _db;
     await db.insert(
       'pengaturan_sistem',

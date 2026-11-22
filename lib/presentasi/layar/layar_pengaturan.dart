@@ -1,6 +1,8 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../../inti/basis_data/pengelola_basis_data.dart';
 import '../../inti/keamanan/layanan_cadangan_lokal.dart';
+import '../../inti/keamanan/pemeliharaan_log.dart';
 import '../../inti/keamanan/pengelola_kunci_audit.dart';
 import '../../inti/tema/tema_saksi_warung.dart';
 import '../pengendali/pengendali_audit.dart';
@@ -31,6 +33,7 @@ class LayarPengaturan extends StatefulWidget {
 class _LayarPengaturanState extends State<LayarPengaturan> {
   final _layananCadangan = LayananCadanganLokal();
   final _ctrlJalurImpor = TextEditingController();
+  final _ctrlKodePemulihan = TextEditingController();
   String? _statusCadangan;
 
   @override
@@ -42,6 +45,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
   @override
   void dispose() {
     _ctrlJalurImpor.dispose();
+    _ctrlKodePemulihan.dispose();
     super.dispose();
   }
 
@@ -191,6 +195,8 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
         final pt = widget.pengendaliTransaksi;
         final pk = widget.pengelolaKunci;
         final pa = widget.pengendaliAudit;
+        final idOperatorAktif = pt.operatorAktif?.id ?? 'op_pemilik';
+        final pinOperatorAktif = pk.pinSudahDiaturUntuk(idOperatorAktif);
 
         return ListView(
           padding: const EdgeInsets.all(20),
@@ -298,9 +304,9 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             ),
             const SizedBox(height: 6),
             Text(
-              pk.kunciAuditAktif && pk.pinSudahDiatur
-                  ? 'Status: AKTIF — setiap buka kunci & pergantian shift tercatat ke log audit.'
-                  : 'Status: NONAKTIF — atur PIN 4–6 digit untuk mengunci layar saat lapak ditinggal.',
+              pk.kunciAuditAktif && pinOperatorAktif
+                  ? 'Status: AKTIF untuk penjaga ${pt.operatorAktif?.namaPanggilan ?? 'PEMILIK'} — setiap buka kunci & pergantian shift tercatat ke log audit.'
+                  : 'Status: NONAKTIF untuk penjaga ${pt.operatorAktif?.namaPanggilan ?? 'PEMILIK'} — atur PIN 4–6 digit untuk mengunci layar saat lapak ditinggal.',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
@@ -317,13 +323,13 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                     style: ElevatedButton.styleFrom(backgroundColor: TemaSaksiWarung.aksenOranye),
                     icon: const Icon(Icons.pin, color: Colors.white, size: 18),
                     label: Text(
-                      pk.pinSudahDiatur ? 'UBAH PIN AUDIT' : 'AKTIFKAN PIN AUDIT',
+                      pinOperatorAktif ? 'UBAH PIN PENJAGA INI' : 'AKTIFKAN PIN PENJAGA INI',
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                     ),
                     onPressed: _bukaDialogAturPinAudit,
                   ),
                 ),
-                if (pk.kunciAuditAktif && pk.pinSudahDiatur) ...[
+                if (pk.kunciAuditAktif && pinOperatorAktif) ...[
                   const SizedBox(width: 8),
                   OutlinedButton(
                     onPressed: _bukaDialogNonaktifkanKunci,
@@ -332,7 +338,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                 ],
               ],
             ),
-            if (pk.kunciAuditAktif && pk.pinSudahDiatur) ...[
+            if (pk.kunciAuditAktif && pinOperatorAktif) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.lock),
@@ -397,11 +403,75 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                 });
               },
             ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.key, size: 18),
+              label: const Text('LIHAT KODE PEMULIHAN'),
+              onPressed: () async {
+                final kode = await _layananCadangan.kodePemulihan();
+                if (!context.mounted) return;
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text(
+                      'KODE PEMULIHAN',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                    ),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Simpan kode ini bersama berkas warung. Kode ini membuka cadangan '
+                          'pada perangkat lain bila perangkat ini rusak atau hilang.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 10),
+                        SelectableText(
+                          kode,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('TUTUP'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+              icon: const Icon(Icons.folder_open, size: 18),
+              label: const Text('PILIH BERKAS .ENC UNTUK PEMULIHAN'),
+              onPressed: () async {
+                const grup = XTypeGroup(label: 'Cadangan Saksi Warung', extensions: ['enc']);
+                final berkas = await openFile(acceptedTypeGroups: [grup]);
+                if (berkas == null) return;
+                setState(() => _ctrlJalurImpor.text = berkas.path);
+              },
+            ),
+            const SizedBox(height: 8),
             TextField(
               controller: _ctrlJalurImpor,
+              readOnly: true,
               decoration: const InputDecoration(
-                labelText: 'Jalur Lengkap Berkas .enc untuk Pemulihan',
+                labelText: 'Berkas cadangan terpilih',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _ctrlKodePemulihan,
+              decoration: const InputDecoration(
+                labelText: 'Kode pemulihan (kosongkan bila memakai perangkat yang sama)',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -410,9 +480,13 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
               icon: const Icon(Icons.restore),
               label: const Text('PULIHKAN DARI BERKAS .ENC'),
               onPressed: () async {
-                if (_ctrlJalurImpor.text.trim().isEmpty) return;
+                if (_ctrlJalurImpor.text.trim().isEmpty) {
+                  setState(() => _statusCadangan = 'Pilih berkas cadangan terlebih dahulu.');
+                  return;
+                }
                 final res = await _layananCadangan.imporCadanganTerenkripsi(
                   jalurBerkasEnc: _ctrlJalurImpor.text.trim(),
+                  kodePemulihan: _ctrlKodePemulihan.text,
                 );
                 await pt.muatUlangData();
                 await pa.muatRingkasanAwal();
@@ -431,6 +505,36 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                 ),
               ),
             ],
+            const Divider(height: 32),
+            const Text(
+              'PEMELIHARAAN LOG AUDIT',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Log perubahan data induk dan aktivitas kunci yang lebih lama dari '
+              '${PemeliharaanLog.retensiBawaanHari} hari dibersihkan otomatis saat aplikasi dibuka. '
+              'Buku besar stok tidak pernah dipangkas.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+              label: const Text('BERSIHKAN LOG LAMA SEKARANG'),
+              onPressed: () async {
+                final jumlah = await PemeliharaanLog.bersihkanLogLama();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      jumlah == 0
+                          ? 'Tidak ada log lama yang perlu dibersihkan.'
+                          : '$jumlah baris log lama dibersihkan.',
+                    ),
+                  ),
+                );
+              },
+            ),
             const Divider(height: 32),
             const Text(
               'TENTANG SAKSI WARUNG',

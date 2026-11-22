@@ -1,12 +1,15 @@
 import '../entitas/akun_kasbon.dart';
 import '../entitas/kejadian_stok.dart';
 import '../entitas/makro_transaksi.dart';
+import '../entitas/nota_penjualan.dart';
 
 abstract class KontrakRepositoriTransaksi {
   Future<List<MakroTransaksi>> ambilSemuaMakro();
   Future<void> simpanMakro(MakroTransaksi makro);
   Future<void> hapusMakro(String idMakro);
 
+  /// Menyimpan satu dokumen transaksi secara atomik: kepala dokumen,
+  /// rincian baris, akibat persediaan, dan mutasi kasbon.
   Future<void> eksekusiTransaksiAtomik({
     required String idNota,
     required String idOperator,
@@ -16,7 +19,12 @@ abstract class KontrakRepositoriTransaksi {
     String? idPelangganKasbon,
     required String keteranganNota,
     required List<KejadianStok> daftarKejadianStok,
+    required List<BarisNota> daftarBarisNota,
+    String jenisNota = JenisNota.penjualan,
+    String? idNotaAsal,
   });
+
+  Future<NotaPenjualan?> ambilNota(String idNota);
 
   Future<double> hitungTotalOmzetHariIni();
 

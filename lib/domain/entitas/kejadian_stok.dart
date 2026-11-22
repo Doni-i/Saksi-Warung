@@ -4,6 +4,21 @@ abstract final class JenisKejadianStok {
   static const String selisihOpname = 'SELISIH_OPNAME';
   static const String anomaliStokMinus = 'ANOMALI_STOK_MINUS';
   static const String konsumsiPribadi = 'KONSUMSI_PRIBADI';
+
+  /// Barang kembali dari pembeli (dokumen retur).
+  static const String returMasuk = 'RETUR_MASUK';
+
+  /// Pembatalan dokumen penjualan (dokumen koreksi).
+  static const String koreksiPenjualan = 'KOREKSI_PENJUALAN';
+
+  /// Kejadian yang menambah persediaan kembali.
+  static const List<String> penambahPersediaan = [kulakanMasuk, returMasuk, koreksiPenjualan];
+
+  /// Kejadian yang mengurangi persediaan.
+  static const List<String> pengurangPersediaan = [penjualanKeluar, konsumsiPribadi];
+
+  /// Kejadian yang menandakan catatan tidak cocok dengan kenyataan.
+  static const List<String> penandaAnomali = [anomaliStokMinus, selisihOpname];
 }
 
 class KejadianStok {
@@ -36,8 +51,15 @@ class KejadianStok {
   });
 
   bool get adalahAnomali =>
-      jenisKejadian == JenisKejadianStok.anomaliStokMinus ||
-          jenisKejadian == JenisKejadianStok.selisihOpname;
+      JenisKejadianStok.penandaAnomali.contains(jenisKejadian);
+
+  /// Kejadian ini menambah persediaan kembali (kulakan, retur, koreksi).
+  bool get adalahPenambah =>
+      JenisKejadianStok.penambahPersediaan.contains(jenisKejadian);
+
+  /// Kejadian ini mengurangi persediaan (penjualan, konsumsi pribadi).
+  bool get adalahPengurang =>
+      JenisKejadianStok.pengurangPersediaan.contains(jenisKejadian);
 
   Map<String, Object?> kePetaSql() => {
     'id': id,

@@ -50,3 +50,6 @@ app.*.map.json
 # Local generated analysis/tool dumps
 *_dump.txt
 saksi_warung_dump.txt
+
+# Dokumen tugas (bukan bagian aplikasi)
+tugas-besar/

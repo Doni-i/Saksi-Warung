@@ -4,16 +4,25 @@ import 'package:uuid/uuid.dart';
 import '../../domain/entitas/akun_kasbon.dart';
 import '../../domain/entitas/kejadian_stok.dart';
 import '../../domain/entitas/makro_transaksi.dart';
+import '../../domain/entitas/nota_penjualan.dart';
 import '../../domain/repositori/kontrak_repositori_transaksi.dart';
 import '../../inti/basis_data/pengelola_basis_data.dart';
+import 'penyusun_rantai_buku_besar.dart';
 
 class ImplementasiRepositoriTransaksi implements KontrakRepositoriTransaksi {
-  final PengelolaBasisData _pengelolaDb;
+  final Future<Database> Function() _buka;
+
+  /// Konstruktor produksi.
+  ImplementasiRepositoriTransaksi(PengelolaBasisData pengelola)
+      : _buka = (() => pengelola.basisData);
+
+  /// Konstruktor pengujian: menerima pembuka basis data apa pun.
+  ImplementasiRepositoriTransaksi.denganPembuka(this._buka);
+
   static const _uuid = Uuid();
 
-  ImplementasiRepositoriTransaksi(this._pengelolaDb);
 
-  Future<Database> get _db => _pengelolaDb.basisData;
+  Future<Database> get _db => _buka();
 
   @override
   Future<List<MakroTransaksi>> ambilSemuaMakro() async {
@@ -120,6 +129,9 @@ class ImplementasiRepositoriTransaksi implements KontrakRepositoriTransaksi {
     String? idPelangganKasbon,
     required String keteranganNota,
     required List<KejadianStok> daftarKejadianStok,
+    required List<BarisNota> daftarBarisNota,
+    String jenisNota = JenisNota.penjualan,
+    String? idNotaAsal,
   }) async {
     final db = await _db;
     final sekarang = DateTime.now().toIso8601String();
@@ -135,8 +147,11 @@ class ImplementasiRepositoriTransaksi implements KontrakRepositoriTransaksi {
       final namaOp =
       opRows.isNotEmpty ? opRows.first['nama_panggilan'] as String : idOperator;
 
+      // 1. Kepala dokumen
       await txn.insert('nota_penjualan', {
         'id': idNota,
+        'jenis_nota': jenisNota,
+        'id_nota_asal': idNotaAsal,
         'id_operator': idOperator,
         'metode_bayar': metodeBayar,
         'id_pelanggan_kasbon': idPelangganKasbon,
@@ -145,6 +160,13 @@ class ImplementasiRepositoriTransaksi implements KontrakRepositoriTransaksi {
         'waktu_transaksi': sekarang,
       });
 
+      // 2. Rincian baris dokumen
+      for (var i = 0; i < daftarBarisNota.length; i++) {
+        final petaBaris = daftarBarisNota[i].kePetaSql()..['urutan'] = i;
+        await txn.insert('nota_detail', petaBaris);
+      }
+
+      // 3. Akibat persediaan dari dokumen
       final saldoPerBarang = <String, double>{};
       for (final kejadian in daftarKejadianStok) {
         if (!saldoPerBarang.containsKey(kejadian.idBarang)) {
@@ -168,7 +190,7 @@ class ImplementasiRepositoriTransaksi implements KontrakRepositoriTransaksi {
           ..['stok_sebelum'] = stokSebelum
           ..['stok_sesudah'] = stokSesudah
           ..['nama_operator_saat_itu'] = kejadian.namaOperatorSaatItu ?? namaOp;
-        await txn.insert('buku_besar_stok', petaKejadian);
+        await PenyusunRantaiBukuBesar.simpan(txn, petaKejadian);
       }
 
       for (final entry in saldoPerBarang.entries) {
@@ -180,6 +202,7 @@ class ImplementasiRepositoriTransaksi implements KontrakRepositoriTransaksi {
         );
       }
 
+      // 4. Mutasi kasbon (di luar lingkup mitra, tetap dijaga konsistensinya)
       if (nominalKasbon > 0 && idPelangganKasbon != null) {
         await txn.insert('buku_besar_kasbon', {
           'id': _uuid.v4(),
@@ -195,13 +218,40 @@ class ImplementasiRepositoriTransaksi implements KontrakRepositoriTransaksi {
   }
 
   @override
+  Future<NotaPenjualan?> ambilNota(String idNota) async {
+    final db = await _db;
+    final kepala = await db.query(
+      'nota_penjualan',
+      where: 'id = ?',
+      whereArgs: [idNota],
+      limit: 1,
+    );
+    if (kepala.isEmpty) return null;
+
+    final rincian = await db.query(
+      'nota_detail',
+      where: 'id_nota = ?',
+      whereArgs: [idNota],
+      orderBy: 'urutan ASC',
+    );
+
+    return NotaPenjualan.dariPetaSql(
+      kepala.first,
+      rincian.map(BarisNota.dariPetaSql).toList(),
+    );
+  }
+
+  @override
   Future<double> hitungTotalOmzetHariIni() async {
     final db = await _db;
-    final awalHari = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final sekarang = DateTime.now();
+    final awalHari = DateTime(sekarang.year, sekarang.month, sekarang.day);
+    // Dibandingkan sebagai waktu, bukan sebagai teks: nilai berzona waktu
+    // berbeda tidak lagi lolos atau terlewat karena urutan leksikal.
     final res = await db.rawQuery('''
       SELECT COALESCE(SUM(total_tagihan), 0.0) AS omzet
       FROM nota_penjualan
-      WHERE waktu_transaksi >= ?
+      WHERE julianday(waktu_transaksi) >= julianday(?)
     ''', [awalHari.toIso8601String()]);
     return (res.first['omzet'] as num).toDouble();
   }

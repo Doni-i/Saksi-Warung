@@ -1,17 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'data/repositori/implementasi_repositori_audit.dart';
 import 'data/repositori/implementasi_repositori_inventaris.dart';
 import 'data/repositori/implementasi_repositori_spk.dart';
 import 'data/repositori/implementasi_repositori_transaksi.dart';
+import 'domain/kasus_penggunaan/catat_retur_barang.dart';
 import 'domain/kasus_penggunaan/catat_stok_masuk.dart';
 import 'domain/kasus_penggunaan/eksekusi_transaksi_makro.dart';
 import 'domain/kasus_penggunaan/hitung_prioritas_kulakan.dart';
+import 'domain/kasus_penggunaan/koreksi_penjualan.dart';
 import 'domain/kasus_penggunaan/rekonsiliasi_stok_opname.dart';
 import 'domain/spk/kalkulator_bobot_ahp.dart';
 import 'domain/spk/mesin_peringkat_topsis.dart';
 import 'inti/basis_data/pengelola_basis_data.dart';
+import 'inti/keamanan/pemeliharaan_log.dart';
 import 'inti/keamanan/pengelola_kunci_audit.dart';
+import 'inti/kejadian/bus_kejadian_domain.dart';
 import 'inti/tema/tema_saksi_warung.dart';
 import 'presentasi/layar/layar_inventaris_opname.dart';
 import 'presentasi/layar/layar_kunci_audit.dart';
@@ -27,6 +33,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final pengelolaDb = PengelolaBasisData.instansi;
   await pengelolaDb.inisialisasi();
+  await PemeliharaanLog.bersihkanLogLama();
 
   final repoInventaris = ImplementasiRepositoriInventaris(pengelolaDb);
   final repoTransaksi = ImplementasiRepositoriTransaksi(pengelolaDb);
@@ -36,6 +43,8 @@ void main() async {
   final eksekusiTransaksi = EksekusiTransaksiMakro(repoInventaris, repoTransaksi);
   final catatStokMasuk = CatatStokMasuk(repoInventaris, repoTransaksi);
   final rekonsiliasiOpname = RekonsiliasiStokOpname(repoInventaris, repoTransaksi);
+  final koreksiPenjualan = KoreksiPenjualan(repoInventaris, repoTransaksi);
+  final catatRetur = CatatReturBarang(repoInventaris, repoTransaksi);
   final hitungPrioritas = HitungPrioritasKulakan(
     repoSpk,
     KalkulatorBobotAhp(),
@@ -46,11 +55,13 @@ void main() async {
     repoInventaris,
     repoTransaksi,
     eksekusiTransaksi,
+    koreksiPenjualan,
   );
   final pengendaliInventaris = PengendaliInventaris(
     repoInventaris,
     catatStokMasuk,
     rekonsiliasiOpname,
+    catatRetur,
   );
   final pengendaliSpk = PengendaliSpk(repoSpk, hitungPrioritas);
   final pengendaliAudit = PengendaliAudit(repoAudit);
@@ -94,17 +105,55 @@ class _SaksiWarungAppState extends State<SaksiWarungApp> with WidgetsBindingObse
   bool _modeGelap = true;
   int _indeksTab = 0;
 
+  final GlobalKey<ScaffoldMessengerState> _kunciMessenger =
+      GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<KejadianDomain>? _langgananKejadian;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Anomali dan selisih opname muncul sebagai peringatan di mana pun
+    // pengguna berada, bukan hanya pada layar yang sedang dibuka.
+    _langgananKejadian =
+        BusKejadianDomain.instansi.aliranKejadian.listen(_tampilkanPeringatanKejadian);
     _muatPreferensiTema();
   }
 
   @override
   void dispose() {
+    _langgananKejadian?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _tampilkanPeringatanKejadian(KejadianDomain kejadian) {
+    final messenger = _kunciMessenger.currentState;
+    if (messenger == null) return;
+
+    final String pesan;
+    if (kejadian is KejadianAnomaliStokMinus) {
+      pesan =
+          'ANOMALI STOK MINUS: ${kejadian.namaBarang} menjadi '
+          '${kejadian.stokSetelahTransaksi.toStringAsFixed(1)}. Periksa catatan kulakan atau satuan.';
+    } else if (kejadian is KejadianSelisihOpnameTerdeteksi) {
+      pesan =
+          'SELISIH OPNAME: ${kejadian.namaBarang} berselisih '
+          '${kejadian.selisihDasar.toStringAsFixed(1)} terhadap catatan.';
+    } else {
+      return;
+    }
+
+    messenger.showSnackBar(
+      SnackBar(
+        backgroundColor: TemaSaksiWarung.merahPeringatan,
+        duration: const Duration(seconds: 8),
+        content: Text(
+          pesan,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
   }
 
   @override
@@ -177,6 +226,7 @@ class _SaksiWarungAppState extends State<SaksiWarungApp> with WidgetsBindingObse
           onPointerDown: (_) => pk.catatInteraksiPengguna(idOperatorAktif: idOpAktif),
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
+            scaffoldMessengerKey: _kunciMessenger,
             title: 'Saksi Warung',
             theme: ThemeData(
               brightness: _modeGelap ? Brightness.dark : Brightness.light,

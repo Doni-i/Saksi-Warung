@@ -53,3 +53,6 @@ saksi_warung_dump.txt
 
 # Dokumen tugas (bukan bagian aplikasi)
 tugas-besar/
+
+# Ruang kerja sementara (ekstraksi PDF, render) - bukan bagian proyek
+/.scratch/

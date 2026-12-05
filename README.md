@@ -1,7 +1,7 @@
 # Saksi Warung
 
 Aplikasi web untuk mengurutkan prioritas belanja barang kulakan warung memakai
-metode SAW. Dibuat untuk demo tugas mata kuliah Sistem Penunjang Keputusan.
+metode SAW.
 
 ![Halaman hasil perangkingan](docs/tampilan-hasil.png)
 

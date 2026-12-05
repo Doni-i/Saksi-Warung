@@ -1,11 +1,1 @@
-# berkas dan folder alat, bukan bagian dari aplikasi
-.playwright-mcp/
-.idea/
-.vscode/
-*.log
-.DS_Store
-Thumbs.db
 
-# tidak ikut diunggah: diagram dan tangkapan layar
-docs/
-images/

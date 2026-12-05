@@ -1,0 +1,25 @@
+@startuml Alur Sistem
+skinparam defaultFontName "Inter"
+skinparam activity {
+  BackgroundColor #F8FAFC
+  BorderColor #5E6AD2
+  FontColor #0F172A
+}
+skinparam ArrowColor #475569
+title Alur Sistem Pendukung Keputusan
+start
+:Masuk dengan akun dan captcha;
+if (peran pengguna?) then (admin)
+  :Isi Kondisi Rak\n12 barang x 4 kriteria;
+  :Simpan penilaian;
+  :Sistem menghitung SAW\notomatis (X, R, W x R, V);
+  :Urutan Belanja\nperingkat, alasan, nilai;
+  :Simpan hasil ke arsip;
+  :Cetak lembar urutan;
+else (pemilik)
+  :Urutan Belanja\nperingkat, alasan, nilai;
+  :Cetak lembar urutan;
+endif
+:Laporan arsip\nbuka ulang dan cetak ulang;
+stop
+@enduml

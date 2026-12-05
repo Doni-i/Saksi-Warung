@@ -1,0 +1,48 @@
+services:
+  web:
+    build: .
+    container_name: saksi_warung_web
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/var/www/html
+    environment:
+      TZ: Asia/Jakarta
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    container_name: saksi_warung_db
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: db_warung_es_cekek
+      MYSQL_USER: spk
+      MYSQL_PASSWORD: spk
+      TZ: Asia/Jakarta
+    volumes:
+      - ./database/database.sql:/docker-entrypoint-initdb.d/01-database.sql:ro
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  pma:
+    image: phpmyadmin:5
+    container_name: saksi_warung_pma
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: spk
+      PMA_PASSWORD: spk
+      UPLOAD_LIMIT: 32M
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  dbdata:

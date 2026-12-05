@@ -1,0 +1,22 @@
+digraph alur {
+  rankdir=TB;
+  graph [fontname="Helvetica", bgcolor="white", pad="0.3", nodesep="0.5", ranksep="0.3"];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fillcolor="#F8FAFC", color="#5E6AD2", penwidth=1.2, margin="0.2,0.1"];
+  edge  [color="#475569", fontname="Helvetica", fontsize=10, arrowsize=0.7];
+
+  masuk   [label="Masuk: akun + captcha"];
+  isi     [label="Isi Kondisi Rak\n12 barang x 4 kriteria"];
+  simpan1 [label="Simpan penilaian"];
+  urutan  [label="Urutan Belanja\nperingkat, alasan, nilai"];
+  cetak   [label="Cetak lembar urutan"];
+  simpan2 [label="Simpan hasil ke arsip"];
+  laporan [label="Laporan arsip\nbuka dan cetak ulang"];
+  rincian [label="Rincian Hitung\nX, R, W x R, V", style="rounded,filled,dashed", fillcolor="#FFFFFF"];
+
+  masuk -> isi [label="admin"];
+  masuk -> urutan [label="pemilik", style=dashed];
+  isi -> simpan1 -> urutan;
+  urutan -> cetak;
+  urutan -> simpan2 -> laporan;
+  urutan -> rincian [style=dotted, label="bukti hitung"];
+}

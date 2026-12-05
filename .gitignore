@@ -1,0 +1,7 @@
+# berkas dan folder alat, bukan bagian dari aplikasi
+.playwright-mcp/
+.idea/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db

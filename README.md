@@ -6,7 +6,7 @@ pertimbangan dengan metode SAW, lalu menampilkan urutan barang yang perlu dibeli
 lebih dahulu. Keluarannya berupa urutan beserta alasannya, bukan jumlah yang harus
 dibeli, karena keputusan berhenti di barang mana tetap diambil pemilik.
 
-![Halaman hasil perangkingan](docs/tampilan-hasil.png)
+![Halaman hasil perangkingan](images/tampilan-hasil.png)
 
 ## Menjalankan
 

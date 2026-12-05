@@ -5,3 +5,7 @@
 *.log
 .DS_Store
 Thumbs.db
+
+# tidak ikut diunggah: diagram dan tangkapan layar
+docs/
+images/
